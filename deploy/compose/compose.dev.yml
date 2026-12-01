@@ -21,7 +21,7 @@ services:
   valkey:
     # Comes back by itself when Docker restarts (an update, say).
     restart: unless-stopped
-    image: valkey/valkey:9.1-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
+    image: valkey/valkey:9.2-alpine@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
     # Keyspace notifications are required by Colyseus presence.
     command: ["valkey-server", "--appendonly", "yes", "--notify-keyspace-events", "Kx"]
     ports: ["127.0.0.1:${ATS_PORT_VALKEY}:6379"]
@@ -34,7 +34,7 @@ services:
   garage:
     # Comes back by itself when Docker restarts (an update, say).
     restart: unless-stopped
-    image: dxflrs/garage:v2.5.0@sha256:677e5b758e4425a325b811c425c026bf35a4bf42f7ddbaa773de3f4fd779a5a5
+    image: dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
     environment:
       GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?run pnpm dev:setup}
       GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?run pnpm dev:setup}
