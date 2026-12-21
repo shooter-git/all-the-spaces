@@ -36,7 +36,10 @@ export interface Metrics {
   directToSpeakers: number;
   peak: number;
   clippedMoments: number;
+  /** Script memory: the most it still held right after a garbage collection. */
   heapBytes: number;
+  /** The highest the heap reached between collections, garbage included (for information). */
+  heapPeakBytes?: number;
   errors: string[];
   blocked: { what: string; directive: string }[];
   contexts: number;

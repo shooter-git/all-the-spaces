@@ -282,6 +282,7 @@ async function playOn(
     return { result, saveVersion: first.saveVersion };
   }
 
+  const live = frame ? sampleLiveHeap(context, page, frame) : null;
   await page.waitForTimeout(1500);
   await shoot(page, opts, result, 'start', checks);
   await frame?.evaluate(() => (globalThis as unknown as { __qa: { reset(): void } }).__qa.reset());
@@ -340,6 +341,11 @@ async function playOn(
 
   const log = await host();
   const metrics = await metricsOf(frame);
+  const held = (await live?.stop()) ?? 0;
+  if (metrics && held) {
+    metrics.heapPeakBytes = metrics.heapBytes;
+    metrics.heapBytes = held;
+  }
   result.metrics = metrics;
   reportErrors(checks, where, [...(metrics?.errors ?? []), ...log.errors, ...pageErrors]);
   if (metrics?.blocked.length) {
@@ -435,6 +441,48 @@ function reportConnectors(checks: Check[], where: string, log: HostLog) {
         }
       : {}),
   });
+}
+
+/** How often the checks collect garbage in the creation's page to see what it still holds. */
+export const LIVE_HEAP_EVERY_MS = 4000;
+
+/**
+ * Script memory is what the creation still holds once the browser has collected its garbage: a
+ * browser collects before a page runs out, so garbage it hasn't got round to (often hundreds of MB
+ * while a big world loads) isn't memory the creation needs. Every few seconds this has the
+ * creation's own process collect (the DevTools protocol), then reads its heap. The highest reading
+ * is the creation's script memory; 0 if the browser couldn't be asked.
+ */
+function sampleLiveHeap(context: BrowserContext, page: Page, frame: Frame) {
+  let most = 0;
+  let stopped = false;
+  // A frame in a process of its own has its own session; one that shares the page's uses that.
+  const session = context.newCDPSession(frame).catch(() => context.newCDPSession(page));
+  // Collected and read in one go: both run between two steps of the page's own code, even in the
+  // middle of a long task, so what it allocates afterwards isn't counted as held.
+  const read = async () => {
+    const cdp = await session;
+    await cdp.send('HeapProfiler.collectGarbage');
+    const heap = await cdp.send('Runtime.getHeapUsage');
+    most = Math.max(most, heap.usedSize + (heap.backingStorageSize ?? 0));
+  };
+  const loop = (async () => {
+    // Stops with the page too, if a step fails before stop() is called.
+    while (!stopped && !page.isClosed()) {
+      await read().catch(() => {});
+      for (let t = 0; t < LIVE_HEAP_EVERY_MS && !stopped && !page.isClosed(); t += 250)
+        await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  })();
+  return {
+    async stop() {
+      stopped = true;
+      await loop;
+      if (!page.isClosed()) await read().catch(() => {});
+      await (await session.catch(() => null))?.detach().catch(() => {});
+      return most;
+    },
+  };
 }
 
 async function metricsOf(frame: Frame | null): Promise<Metrics | null> {
