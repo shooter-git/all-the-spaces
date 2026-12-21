@@ -3,7 +3,7 @@ import { type Db, schema } from '@ats/db';
 import type { ServerEnv } from '@ats/shared';
 import { eq, inArray, sql } from 'drizzle-orm';
 import nodemailer from 'nodemailer';
-import webpush from 'web-push';
+import { generateVAPIDKeys, sendNotification } from 'web-push';
 import type { LiveHub } from './chat/hub.ts';
 import { open, seal } from './crypto-box.ts';
 
@@ -61,7 +61,7 @@ export function defaultTransport(env: ServerEnv): NotifyTransport {
   const mailer = env.SMTP_URL ? nodemailer.createTransport(env.SMTP_URL) : null;
   return {
     async push(target, payload, keys, subject) {
-      await webpush.sendNotification(target, payload, {
+      await sendNotification(target, payload, {
         vapidDetails: { subject, publicKey: keys.publicKey, privateKey: keys.privateKey },
         TTL: 24 * 60 * 60,
         urgency: 'normal',
@@ -111,7 +111,7 @@ export class Notifier {
       const [row] = await this.db.select({ push: installState.push }).from(installState);
       let stored = row?.push ?? null;
       if (!stored) {
-        const made = webpush.generateVAPIDKeys();
+        const made = generateVAPIDKeys();
         const [saved] = await this.db
           .insert(installState)
           .values({
