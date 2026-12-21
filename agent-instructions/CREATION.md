@@ -37,7 +37,10 @@ These come from how creations run. Breaking them means the creation won't publis
 4. **Assets:** only free (CC0) ones, through `ats assets search <words>` and `ats assets add <id>`
    (they're recorded in `assets.lock.json` for you). Anything you make yourself (procedural
    textures, generated sounds, drawn SVGs) is fine: list files you create by hand in
-   `assets.lock.json` with `"license": "own"`.
+   `assets.lock.json` with `"license": "own"`. Files the Architect supplies that ask for credit
+   (`CC-BY-4.0`, or map data under `ODbL-1.0` such as OpenStreetMap's) are allowed too: list each
+   with its `source` and `author` (who to credit), and show those credits inside the creation,
+   for example on a Credits screen.
 5. **Stay within the budgets** for `budgetTier` in `ats.json` (usually `low`: a modest phone):
    around 150 draw calls and 300,000 triangles per frame, 128 MB of textures, 16 sounds at once,
    10 MB downloaded before `portal.ready()`. `ats qa` measures all of this. Never let the page

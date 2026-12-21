@@ -55,11 +55,48 @@ describe('licences', () => {
     expect(problems.map((p) => p.path)).toEqual(['public/wind.ogg', 'public/font.woff2']);
   });
 
+  it('accepts attribution licences when the asset says who to credit', () => {
+    const problems = checkAssets(
+      ['public/map.bin', 'public/photo.webp', 'public/streets.glb', 'public/bare.glb'],
+      {
+        assets: [
+          {
+            path: 'public/map.bin',
+            license: 'ODbL-1.0',
+            source: 'https://www.openstreetmap.org/copyright',
+            author: 'OpenStreetMap contributors',
+          },
+          {
+            path: 'public/photo.webp',
+            license: 'CC-BY-4.0',
+            source: 'https://example.org/photo',
+            author: 'A. Photographer',
+          },
+          {
+            path: 'public/streets.glb',
+            license: 'ODbL-1.0',
+            source: 'https://www.openstreetmap.org/copyright',
+            author: ' ',
+          },
+          { path: 'public/bare.glb', license: 'CC-BY-4.0', author: 'Someone' },
+        ],
+      },
+    );
+    expect(problems).toEqual([
+      {
+        path: 'public/streets.glb',
+        problem: "doesn't say who to credit (author), which ODbL-1.0 asks",
+      },
+      { path: 'public/bare.glb', problem: "doesn't say where it came from (source)" },
+    ]);
+  });
+
   it('accepts permissive dependencies only', () => {
     const problems = checkDependencies([
       { name: 'three', version: '0.186.1', license: 'MIT' },
       { name: 'dual', version: '1.0.0', license: '(GPL-3.0 OR MIT)' },
       { name: 'copyleft', version: '2.0.0', license: 'GPL-3.0' },
+      { name: '@fontsource/inter', version: '5.2.8', license: 'OFL-1.1' },
     ]);
     expect(problems.map((p) => p.path)).toEqual(['copyleft@2.0.0']);
   });

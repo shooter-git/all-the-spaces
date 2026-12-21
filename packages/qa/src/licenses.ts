@@ -31,6 +31,13 @@ export const ASSET_EXTENSIONS = new Set([
   'otf',
 ]);
 
+/**
+ * Licences that let anyone use an asset as long as its makers are credited: open map data
+ * (OpenStreetMap is ODbL) and Creative Commons Attribution. An asset under one must say who to
+ * credit (`author`) and where it came from (`source`), and the creation shows those credits.
+ */
+export const ATTRIBUTION_LICENSES = new Set(['CC-BY-4.0', 'ODbL-1.0']);
+
 /** Licences an asset may have. `own`: made for this creation (by the Architect or their assistant). */
 export const ASSET_LICENSES = new Set([
   'own',
@@ -42,6 +49,7 @@ export const ASSET_LICENSES = new Set([
   'BSD-2-Clause',
   'BSD-3-Clause',
   'Unlicense',
+  ...ATTRIBUTION_LICENSES,
 ]);
 
 /** Licences a dependency bundled into a creation may have. */
@@ -56,6 +64,8 @@ export const DEPENDENCY_LICENSES = new Set([
   'CC0-1.0',
   'BlueOak-1.0.0',
   'Zlib',
+  // Font packages (Fontsource and the like), as for font files in the project.
+  'OFL-1.1',
 ]);
 
 export interface LicenceProblem {
@@ -79,6 +89,11 @@ export function checkAssets(paths: string[], lock: AssetsLock): LicenceProblem[]
       problems.push({ path, problem: `has a licence that can't be published (${entry.license})` });
     } else if (entry.license !== 'own' && !entry.source) {
       problems.push({ path, problem: "doesn't say where it came from (source)" });
+    } else if (ATTRIBUTION_LICENSES.has(entry.license) && !entry.author?.trim()) {
+      problems.push({
+        path,
+        problem: `doesn't say who to credit (author), which ${entry.license} asks`,
+      });
     }
   }
   return problems;

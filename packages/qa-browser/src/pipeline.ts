@@ -219,7 +219,7 @@ export async function checkProject(opts: CheckOptions): Promise<CheckResult> {
               .slice(0, 6)
               .map((p) => `${p.path} ${p.problem}`)
               .join(' · '),
-            fix: 'List every file you didn\'t make yourself in assets.lock.json with its licence (CC0-1.0 or compatible) and where it came from; mark things made for this creation as "own".',
+            fix: 'List every file you didn\'t make yourself in assets.lock.json with its licence (CC0-1.0 or compatible) and where it came from, and who to credit (author) when its licence asks for credit; mark things made for this creation as "own".',
           });
         else
           checks.push({
