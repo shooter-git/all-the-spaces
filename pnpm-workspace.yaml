@@ -6,3 +6,14 @@ packages:
 onlyBuiltDependencies:
   - sharp
   - esbuild
+# Security fixes the parents' own ranges don't allow yet. Drop each line once
+# its parent's latest release allows the fixed version.
+overrides:
+  # workbox-build 7.4.1 (vite-plugin-pwa's build) asks for glob ^11, and that
+  # glob brings minimatch 10: GHSA-c6wh-w8c3-cv3g, GHSA-3g3m-2fjr-6pw4,
+  # GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4. workbox only calls globSync
+  # with cwd/follow/ignore, which glob 14 keeps.
+  workbox-build>glob: ^14.0.9
+  # drizzle-kit 0.31.11's TS loader (@esbuild-kit) asks for esbuild ~0.18:
+  # GHSA-67mh-4wv8-2f99. It only calls transform/transformSync.
+  '@esbuild-kit/core-utils>esbuild': ^0.25.12
