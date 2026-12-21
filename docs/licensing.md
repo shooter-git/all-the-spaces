@@ -10,8 +10,8 @@
 | PDF.js (reading PDF floor plans, in the browser) | Apache-2.0 | Loaded only when someone picks a PDF |
 | Icons (`packages/ui/src/icon-data.ts`) | ISC (Lucide), some MIT (Feather) | The few we use are copied in, with the notice in `packages/ui/src/LICENSE-lucide.txt` |
 | Noto Nastaliq Urdu, LXGW WenKai TC, Yuji Syuku, Nanum Brush Script, Tiro Devanagari Sanskrit, Noto Serif Hebrew, Noto Serif Tamil, GFS Didot, EB Garamond | SIL OFL 1.1 | Only as outlines of the sayings on creation doors, drawn at build time (`tools/door-phrases.mjs`); the fonts themselves aren't shipped |
-| Assets used in samples and creations | CC0 or compatible | Recorded per asset in a licence manifest; a creation can't be published with an asset missing from its `assets.lock.json` or under another licence |
-| Packages bundled into a creation | Permissive (MIT, ISC, BSD, Apache-2.0…) | Checked at every build |
+| Assets used in samples and creations | CC0 or compatible; in creations also CC BY 4.0 and ODbL 1.0 (open map data) with their credits | Recorded per asset in a licence manifest; a creation can't be published with an asset missing from its `assets.lock.json` or under another licence, and one under CC BY or ODbL must name who to credit (`author`), which the creation shows |
+| Packages bundled into a creation | Permissive (MIT, ISC, BSD, Apache-2.0…), and OFL 1.1 for font packages | Checked at every build |
 | Sound recordings in the space (`apps/web/public/audio`) | CC0 (Kenney) | Credited in `apps/web/public/audio/CREDITS.md` |
 
 The MIT packages (`@allthespaces/portal`, `@allthespaces/bridge-protocol` and

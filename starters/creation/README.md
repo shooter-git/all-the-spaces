@@ -53,7 +53,8 @@ Every publish is checked first, and the report says what to fix:
 - Nothing is fetched from the internet; everything ships in the bundle. The only way out is a
   connector the server has, declared in `ats.json`, through `portal.connectors`.
 - Every outside file (model, texture, sound, font) is CC0 or compatibly licensed and listed in
-  `assets.lock.json`.
+  `assets.lock.json`. Files under a licence that asks for credit (`CC-BY-4.0`, `ODbL-1.0`) also
+  name their `author`, and the creation shows those credits.
 - It loads in under 10 MB before it calls `portal.ready()`, and runs smoothly on `tier: 'low'`.
 - Saved data changes shape only with a new `save.version` and a `migrate` for the old shape.
 - Sounds go through `portal.audio` groups, and it asks for a tap before playing sound.

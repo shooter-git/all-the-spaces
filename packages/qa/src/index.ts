@@ -3,6 +3,7 @@
 export { BUDGETS, type Budget, DOWNLOAD, MAX_TEXTURE, MB, type Tier } from './budgets.ts';
 export {
   ASSET_LICENSES,
+  ATTRIBUTION_LICENSES,
   checkAssets,
   checkDependencies,
   DEPENDENCY_LICENSES,
