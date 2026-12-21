@@ -16,6 +16,7 @@ export interface Budget {
   gpuMB: number;
   /** Sounds playing at once. */
   voices: number;
+  /** Script memory: the most the page still holds right after a garbage collection. */
   heapMB: number;
 }
 

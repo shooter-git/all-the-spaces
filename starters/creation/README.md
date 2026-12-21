@@ -40,7 +40,8 @@ Every publish is checked first, and the report says what to fix:
   call to an operation `ats.json` doesn't declare fails the checks;
 - it stays within the budgets for its `budgetTier` (draw calls, triangles, texture and graphics
   memory, sounds at once, script memory, 10 MB before it's ready and 80 MB in all), and every
-  sound goes through `portal.audio` groups.
+  sound goes through `portal.audio` groups. Script memory is what the page still holds right after a
+  garbage collection (the checks run one every few seconds), so data it has let go of doesn't count.
 
 `qa/script.json` steps: `{ "wait": 1 }`, `{ "press": "KeyE" }`, `{ "hold": "KeyW", "seconds": 2 }`,
 `{ "tap": [0.5, 0.6] }`, `{ "drag": [[0.3, 0.5], [0.7, 0.5]], "seconds": 0.5 }`,
