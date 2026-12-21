@@ -43,8 +43,13 @@ export const BUDGETS: Record<Tier, Budget> = {
 export const DOWNLOAD = {
   /** Everything fetched before the creation says it's ready. */
   initialMB: 10,
-  /** The whole bundle. */
-  totalMB: 80,
+  /**
+   * The whole bundle, on every device. This bounds the data and time a visit takes, not what a
+   * phone can hold: most of it streams in after the creation is ready, stays in the browser's
+   * cache, and memory has its own limits above. It also stays under the 150 MB an uploaded
+   * creation or a followed repository's archive may be.
+   */
+  totalMB: 120,
 };
 
 /** The longest side a texture inside a model is kept at, by tier. */

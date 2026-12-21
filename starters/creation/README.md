@@ -39,7 +39,7 @@ Every publish is checked first, and the report says what to fix:
   its calls are answered from `qa/connectors/<connector>/<op>.json` and listed in the report; a
   call to an operation `ats.json` doesn't declare fails the checks;
 - it stays within the budgets for its `budgetTier` (draw calls, triangles, texture and graphics
-  memory, sounds at once, script memory, 10 MB before it's ready and 80 MB in all), and every
+  memory, sounds at once, script memory, 10 MB before it's ready and 120 MB in all), and every
   sound goes through `portal.audio` groups. Script memory is what the page still holds right after a
   garbage collection (the checks run one every few seconds), so data it has let go of doesn't count.
 
