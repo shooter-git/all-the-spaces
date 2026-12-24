@@ -46,10 +46,10 @@ export const DOWNLOAD = {
   /**
    * The whole bundle, on every device. This bounds the data and time a visit takes, not what a
    * phone can hold: most of it streams in after the creation is ready, stays in the browser's
-   * cache, and memory has its own limits above. It also stays under the 150 MB an uploaded
-   * creation or a followed repository's archive may be.
+   * cache, and memory has its own limits above. An uploaded creation or a followed repository's
+   * archive may be 150 MB zipped and 300 MB unpacked, so don't raise this without raising those.
    */
-  totalMB: 120,
+  totalMB: 150,
 };
 
 /** The longest side a texture inside a model is kept at, by tier. */
