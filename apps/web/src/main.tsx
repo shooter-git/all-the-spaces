@@ -7,8 +7,10 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { App } from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { startOnPage } from './lib/pages.ts';
 import { startServiceWorker } from './lib/pwa.ts';
 
+startOnPage(new URL(window.location.href));
 startServiceWorker();
 
 const root = document.getElementById('root');

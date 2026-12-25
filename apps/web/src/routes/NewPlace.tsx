@@ -164,7 +164,7 @@ export function NewPlace() {
 
   return (
     <main className="ats-screen">
-      <div className="ats-container ats-stack studio-wide">
+      <div className="ats-container ats-stack ats-container--wide">
         <header className="ats-stack" style={{ gap: 6 }}>
           <div>
             <BackLink to="/" label="Your spaces" />
@@ -197,7 +197,7 @@ export function NewPlace() {
               <fieldset className="studio-choices">
                 <legend>What kind of place is it?</legend>
                 {TYPES.map((t) => (
-                  <label key={t.value} className="studio-check">
+                  <label key={t.value} className="ats-check">
                     <input
                       type="radio"
                       name="type"
@@ -309,7 +309,7 @@ export function NewPlace() {
                   />
                 </label>
               </div>
-              <label className="studio-check">
+              <label className="ats-check">
                 <input
                   type="checkbox"
                   checked={positions}
@@ -384,7 +384,7 @@ export function NewPlace() {
                 Here, they're saved again without location or camera details, kept private to
                 Architects, and never shown in the space.
               </p>
-              <label className="studio-check">
+              <label className="ats-check">
                 <input
                   type="checkbox"
                   checked={understood}

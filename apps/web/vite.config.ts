@@ -1,4 +1,8 @@
 import { readFileSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { brotliCompress } from 'node:zlib';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type HtmlTagDescriptor, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -33,6 +37,62 @@ function splashScreens(): Plugin {
   };
 }
 
+/**
+ * The two fonts every page uses, asked for with the page: a browser only finds them out once the
+ * styles and the app have loaded, and the words would change face as they arrive.
+ */
+export function preloadFonts(): Plugin {
+  const FIRST = [/inter-latin-wght-normal-[^/]*\.woff2$/, /zen-kaku-[^/]*latin-700-[^/]*\.woff2$/];
+  return {
+    name: 'ats-preload-fonts',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler: (_html, { bundle }) =>
+        FIRST.map((font): HtmlTagDescriptor => {
+          const href = Object.keys(bundle ?? {}).find((file) => font.test(file));
+          if (!href) throw new Error(`The page preloads a font the build doesn't have: ${font}`);
+          return {
+            tag: 'link',
+            attrs: {
+              rel: 'preload',
+              href: `/${href}`,
+              as: 'font',
+              type: 'font/woff2',
+              crossorigin: true,
+            },
+            injectTo: 'head',
+          };
+        }),
+    },
+  };
+}
+
+const compress = promisify(brotliCompress);
+
+/**
+ * Every script and style, compressed as far as it goes, beside itself (`x.js.br`): a fifth smaller
+ * than Caddy manages while someone waits, and no work for the server each time. Caddy sends these
+ * (deploy/compose/routes.caddy); anything else in the way asks for the file itself.
+ */
+export function precompress(): Plugin {
+  return {
+    name: 'ats-precompress',
+    apply: 'build',
+    async writeBundle({ dir }, bundle) {
+      if (!dir) return;
+      const files = Object.keys(bundle).filter((f) => /^assets\/.*\.(js|mjs|css|wasm)$/.test(f));
+      await Promise.all(
+        files.map(async (file) => {
+          const whole = await readFile(join(dir, file));
+          if (whole.length < 1024) return;
+          await writeFile(join(dir, `${file}.br`), await compress(whole));
+        }),
+      );
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '../..', 'ATS_');
   const appHost = env.ATS_APP_HOST ?? 'app.ats.localhost';
@@ -44,6 +104,8 @@ export default defineConfig(({ mode }) => {
       react(),
       splashScreens(),
       absoluteOgImage(),
+      preloadFonts(),
+      precompress(),
       VitePWA({
         // The manifest is served by the API so it can carry the group's own name and colour.
         manifest: false,
@@ -56,7 +118,13 @@ export default defineConfig(({ mode }) => {
           ],
           // Reading PDFs is rare (adding a floor plan): fetched when used, not kept offline.
           // Nor three.js's texture transcoder (for places' KTX2 textures): places aren't kept offline.
-          globIgnores: ['**/pdfjs-*.js', '**/pdf.worker*', '**/basis_transcoder*'],
+          // Nor the letters of other scripts, which the few pages that need them fetch.
+          globIgnores: [
+            '**/pdfjs-*.js',
+            '**/pdf.worker*',
+            '**/basis_transcoder*',
+            '**/inter-{latin-ext,cyrillic,greek,vietnamese}*',
+          ],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//, /^\/rt\//, /^\/manifest\.webmanifest$/],
           // Never cache API responses or private space data in the service worker.

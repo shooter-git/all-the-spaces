@@ -72,6 +72,8 @@ export interface StreamStats {
  */
 export class RoomStreamer {
   readonly root = new Group();
+  /** Goes up whenever other rooms are drawn, or rooms in other detail. */
+  changes = 0;
   private readonly loader: ChunkLoader;
   private readonly standIns = new Map<string, Loaded>();
   private readonly detailed = new Map<string, Loaded>();
@@ -138,7 +140,8 @@ export class RoomStreamer {
     this.manifest = manifest;
     this.baseUrl = baseUrl;
     this.world = world;
-    this.maxConcurrent = options.maxConcurrent ?? 6;
+    // Most of a place's files are small, and over HTTP/2 the wait for each is what takes time.
+    this.maxConcurrent = options.maxConcurrent ?? 12;
     this.holdLighter = holdsLighterDetail(manifest, this.detailLod, this.detailBudget);
     this.root.name = 'space';
   }
@@ -244,6 +247,7 @@ export class RoomStreamer {
 
   /** Draws the rooms you could see from where you are, each in full detail or as its stand-in. */
   private show() {
+    this.changes++;
     const views = this.current ? roomViews(this.manifest, this.current) : new Map();
     for (const r of this.manifest.rooms) {
       const view = views.get(r.key);

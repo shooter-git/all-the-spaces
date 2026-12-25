@@ -48,7 +48,7 @@ export function StudioSettings({
           </Button>
         </div>
       ) : !s ? (
-        <p className="ats-muted">Loading…</p>
+        <p className="ats-muted ats-late">Loading…</p>
       ) : (
         <div className="ats-stack studio-settings">
           <Field
@@ -84,7 +84,7 @@ export function StudioSettings({
             lockProvider
             defaultLabel="No preference"
           />
-          <label className="studio-check">
+          <label className="ats-check">
             <input
               type="checkbox"
               checked={s.telemetry}
@@ -92,7 +92,7 @@ export function StudioSettings({
             />
             Let the assistants send their makers usage statistics and error reports
           </label>
-          <label className="studio-check">
+          <label className="ats-check">
             <input
               type="checkbox"
               checked={s.requireDeviceTest}
@@ -100,7 +100,7 @@ export function StudioSettings({
             />
             A creation must be tried on a real phone or computer before it can go live
           </label>
-          <label className="studio-check">
+          <label className="ats-check">
             <input
               type="checkbox"
               checked={s.deleteInputsAfterPublish}
@@ -108,7 +108,7 @@ export function StudioSettings({
             />
             Delete a place’s floor plans and photos once it’s published
           </label>
-          <label className="studio-check">
+          <label className="ats-check">
             <input
               type="checkbox"
               checked={s.openInternet}
@@ -116,7 +116,7 @@ export function StudioSettings({
             />
             <span>
               Let assistants use the whole internet while they work
-              <span className="ats-muted studio-small studio-check-hint">
+              <span className="ats-muted studio-small ats-check-hint">
                 Otherwise they reach only their makers, npm, and free model, texture and code
                 libraries. Wider access helps them find references and resources; it also means a
                 web page could mislead them, so it’s off unless you choose it. Workspaces can never

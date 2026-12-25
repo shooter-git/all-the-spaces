@@ -18,7 +18,9 @@ import { NotificationBell } from '../components/NotificationBell.tsx';
 import { UpdateBanner } from '../components/UpdateBanner.tsx';
 import { api, type Me } from '../lib/api.ts';
 import { authClient } from '../lib/auth-client.ts';
+import { forgetAnswers, keptAnswerTo, lastAnswer } from '../lib/early.ts';
 import { disablePush } from '../lib/notifications.tsx';
+import { aboutToEnter, getReadyToEnter } from '../lib/pages.ts';
 import { discardPlace } from '../lib/places.ts';
 import { clearPrivateCaches } from '../lib/pwa.ts';
 import { requestQueue } from '../lib/requests.ts';
@@ -89,7 +91,7 @@ function ManageLinks({ isArchitect }: { isArchitect: boolean }) {
     if (!isArchitect) return;
     loadAssistants().then(
       ({ available, assistants: list }) => {
-        if (!available) return setAssistants('Not set up on this server');
+        if (!available) return setAssistants('Not set up');
         const ready = list.filter((a) => a.apiKey || (a.installed && a.signedIn));
         if (list.some((a) => !a.installed && a.installedVersion !== null))
           return setAssistants('Install again');
@@ -307,6 +309,8 @@ function SpaceCard({
     }
   };
 
+  const open = s.status === 'ready' && Boolean(s.sketch);
+  const reaching = () => aboutToEnter(s.id);
   const plate =
     s.status === 'ready' ? (
       s.sketch ? (
@@ -327,7 +331,21 @@ function SpaceCard({
 
   return (
     <li className="space-card" data-status={s.status}>
-      <div className="space-card-plate">{plate}</div>
+      {open ? (
+        // The picture is a way in too, for a finger or a mouse; Enter below is the one with a name.
+        <Link
+          to={`/space/${s.id}`}
+          className="space-card-plate"
+          tabIndex={-1}
+          aria-hidden="true"
+          onPointerEnter={reaching}
+          onPointerDown={reaching}
+        >
+          {plate}
+        </Link>
+      ) : (
+        <div className="space-card-plate">{plate}</div>
+      )}
       <div className="space-card-body">
         <div className="space-card-title">
           <h3>
@@ -368,11 +386,17 @@ function SpaceCard({
           </Confirm>
         ) : (
           <div className="space-card-actions">
-            {s.status === 'ready' && s.sketch && (
-              <Button variant="primary" onClick={() => navigate(`/space/${s.id}`)}>
+            {open && (
+              <Link
+                to={`/space/${s.id}`}
+                className="ats-button ats-button--primary"
+                onPointerEnter={reaching}
+                onPointerDown={reaching}
+                onFocus={reaching}
+              >
                 <Icon name="enter" size={16} />
-                Enter
-              </Button>
+                Enter<span className="visually-hidden"> {s.name}</span>
+              </Link>
             )}
             {draft && (
               <Button
@@ -416,6 +440,31 @@ function SpaceCard({
   );
 }
 
+const SPACES = '/api/spaces';
+const readyIn = (d: SpacesResponse) => d.spaces.filter((s) => s.status === 'ready').length;
+
+/** Where the spaces will be, while they're on their way: the page doesn't jump as they arrive. */
+function SpacesComing({ isArchitect }: { isArchitect: boolean }) {
+  return (
+    <section aria-busy="true">
+      <div className="home-spaces-head">
+        <h2>Spaces</h2>
+      </div>
+      <ul className="space-cards ats-late" aria-hidden="true">
+        {[0, 1].map((n) => (
+          <li key={n} className="space-card space-card--coming" data-links={isArchitect}>
+            <div className="space-card-plate" />
+            <div className="space-card-body">
+              <span />
+              <span />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function SpacesSection({
   groupId,
   isArchitect,
@@ -427,17 +476,17 @@ function SpacesSection({
   onReady: (count: number) => void;
 }) {
   const navigate = useNavigate();
-  const [data, setData] = useState<SpacesResponse | null>(null);
+  const [data, setData] = useState(() => lastAnswer<SpacesResponse>(SPACES));
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [imported, setImported] = useState<string | null>(null);
 
   const load = useCallback(
     () =>
-      api<SpacesResponse>('/api/spaces').then(
+      keptAnswerTo<SpacesResponse>(SPACES).then(
         (d) => {
           setData(d);
-          onReady(d.spaces.filter((s) => s.status === 'ready').length);
+          onReady(readyIn(d));
         },
         (e: Error) => setError(e.message),
       ),
@@ -446,6 +495,8 @@ function SpacesSection({
   useEffect(() => {
     load();
   }, [load]);
+  const settled = data !== null;
+  useEffect(() => (settled ? getReadyToEnter() : undefined), [settled]);
   // While a space is being built, check on it every few seconds.
   const building =
     data?.spaces.some(
@@ -493,7 +544,12 @@ function SpacesSection({
     setBusy(null);
   };
 
-  if (!data) return error ? <Notice tone="error">{error}</Notice> : null;
+  if (!data)
+    return error ? (
+      <Notice tone="error">{error}</Notice>
+    ) : (
+      <SpacesComing isArchitect={isArchitect} />
+    );
   // Each sample once: one you already have isn't offered again.
   const samples = data.samples.filter(
     (k) => !data.spaces.some((s) => s.sample === k.key && s.status !== 'failed'),
@@ -577,7 +633,10 @@ export function Home({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const isArchitect = membership?.role === 'architect';
 
   // The welcome at the top is for before there's anywhere to go.
-  const [readySpaces, setReadySpaces] = useState<number | null>(null);
+  const [readySpaces, setReadySpaces] = useState<number | null>(() => {
+    const before = lastAnswer<SpacesResponse>(SPACES);
+    return before && readyIn(before);
+  });
 
   const [signOutFailed, setSignOutFailed] = useState(false);
   const signOut = async () => {
@@ -592,6 +651,7 @@ export function Home({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
       return;
     }
     await clearPrivateCaches().catch(() => {});
+    forgetAnswers();
     onSignedOut();
   };
 

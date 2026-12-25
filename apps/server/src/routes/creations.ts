@@ -18,20 +18,14 @@ import type { AppContext } from '../context.ts';
 import { type CreationAccess, creationAccess } from '../creations/access.ts';
 import { bundleKey } from '../creations/store.ts';
 import { noEvents } from '../events.ts';
-import { manifestOf } from '../manifests.ts';
+import { manifestById } from '../manifests.ts';
 import { spaceAccess } from '../privacy.ts';
+import { sendStored } from '../reply.ts';
 import { membershipsFor } from '../session.ts';
 import { getStorage } from '../storage.ts';
 import { voiceFor } from '../voice.ts';
 
-const {
-  creations,
-  creationVersions,
-  creationDataShared,
-  creationDataPersonal,
-  spaces,
-  spaceVersions,
-} = schema;
+const { creations, creationVersions, creationDataShared, creationDataPersonal, spaces } = schema;
 
 const Mode = z.enum(['solo', 'shared', 'invite']);
 const KEY = /^[\w.:-]{1,128}$/;
@@ -77,28 +71,27 @@ export async function creationRoutes(app: FastifyInstance, ctx: AppContext) {
     if (!me) return;
     if (!z.uuid().safeParse(req.params.spaceId).success) return notFound(reply, NO_SUCH_CREATION);
     const [space] = await db
-      .select({ groupId: spaces.groupId, version: spaceVersions })
+      .select({ groupId: spaces.groupId, versionId: spaces.currentVersionId })
       .from(spaces)
-      .leftJoin(spaceVersions, eq(spaceVersions.id, spaces.currentVersionId))
       .where(eq(spaces.id, req.params.spaceId));
     const role = (await membershipsFor(db, me.id)).find((m) => m.groupId === space?.groupId)?.role;
     if (!space || !role) return notFound(reply, 'That space does not exist.');
     // A place not published yet has no creations in it (only Architects know it's there).
-    if (!space.version)
+    const manifest = space.versionId && (await manifestById(db, space.versionId));
+    if (!manifest)
       return role === 'architect'
         ? { creations: [] }
         : notFound(reply, 'That space does not exist.');
-    const manifest = manifestOf(space.version);
     const access = await spaceAccess(db, req.params.spaceId);
     const roomOf = new Map(
       manifest.rooms.flatMap((r) => r.objects.map((o) => [o.key, r.key] as const)),
     );
     const rows = await db
-      .select({ creation: creations, version: creationVersions })
+      .select({ creation: creations, number: creationVersions.number })
       .from(creations)
       .innerJoin(creationVersions, eq(creationVersions.id, creations.currentVersionId))
       .where(eq(creations.spaceId, req.params.spaceId));
-    const list = rows.flatMap(({ creation, version }) => {
+    const list = rows.flatMap(({ creation, number }) => {
       const roomKey = creation.objectKey ? roomOf.get(creation.objectKey) : undefined;
       const visible =
         role === 'architect' || (roomKey !== undefined && canSeeRoom(access, me.id, roomKey));
@@ -111,7 +104,7 @@ export async function creationRoutes(app: FastifyInstance, ctx: AppContext) {
           objectKey: roomKey ? creation.objectKey : null,
           roomKey: roomKey ?? null,
           defaultMode: creation.defaultMode,
-          version: version.number,
+          version: number,
         },
       ];
     });
@@ -409,7 +402,6 @@ export async function creationRoutes(app: FastifyInstance, ctx: AppContext) {
     reply
       .headers(playHeaders(type, base, appOrigin))
       .header('cache-control', 'private, max-age=86400, immutable');
-    const bytes = await (await getStorage(ctx)).getBytes(bundleKey(token.c, version.bundle, path));
-    return reply.send(Buffer.from(bytes));
+    return sendStored(reply, await getStorage(ctx), bundleKey(token.c, version.bundle, path));
   });
 }

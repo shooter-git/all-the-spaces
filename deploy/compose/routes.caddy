@@ -15,6 +15,21 @@
 	}
 }
 
+# Models and their geometry, which Caddy doesn't think to compress: a place's are about half the
+# size this way. (Textures and sounds are compressed already.) Whatever this encodes, the usual
+# `encode` around it leaves alone.
+(models) {
+	encode {
+		zstd
+		gzip
+		match {
+			header Content-Type model/*
+			header Content-Type application/octet-stream*
+			header Content-Type image/vnd.radiance*
+		}
+	}
+}
+
 (app) {
 	import security_headers
 	encode zstd gzip
@@ -25,6 +40,7 @@
 		}
 	}
 	handle /api/* {
+		import models
 		reverse_proxy server:3000 {
 			header_up X-Forwarded-For {client_ip}
 		}
@@ -44,6 +60,9 @@
 	handle {
 		root * /srv/web
 		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		# Footsteps, doors and the like: the same names from one release to the next, and rarely changed.
+		@kept path /audio/* /doors/*
+		header @kept Cache-Control "public, max-age=86400, stale-while-revalidate=604800"
 		header /sw.js Cache-Control "no-cache"
 		header Permissions-Policy "camera=(), geolocation=(), microphone=(self)"
 		header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' wss://{$ATS_APP_HOST}; frame-src https://{$ATS_PLAY_HOST}; worker-src 'self' blob:; manifest-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
@@ -51,7 +70,10 @@
 		# The page's link-preview picture needs this server's full address (see apps/web/vite.config.ts).
 		@page path / /index.html
 		templates @page
-		file_server
+		# The build makes these smaller than there's time to on the way out (apps/web/vite.config.ts).
+		file_server {
+			precompressed br
+		}
 	}
 }
 
@@ -59,8 +81,14 @@
 (play) {
 	import security_headers
 	# Only creations and live previews are served on this origin (Phase 3+).
-	@creations path /c/* /preview/*
-	handle @creations {
+	handle /c/* {
+		encode zstd gzip
+		import models
+		reverse_proxy server:3000 {
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+	handle /preview/* {
 		reverse_proxy server:3000 {
 			header_up X-Forwarded-For {client_ip}
 		}

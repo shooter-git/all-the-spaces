@@ -27,6 +27,17 @@ export class CollisionWorld {
     return this.rooms.values();
   }
 
+  /** How far it is to the first wall (or anything else solid) that way, up to `far` metres. */
+  distance(origin: Vector3, direction: Vector3, far: number): number {
+    let nearest = far;
+    const ray = new Ray(origin, direction);
+    for (const bvh of this.rooms.values()) {
+      const hit = bvh.raycastFirst(ray, DoubleSide);
+      if (hit && hit.distance < nearest) nearest = hit.distance;
+    }
+    return nearest;
+  }
+
   /** First hit of a downward/forward ray, used for tap-to-walk. */
   raycastFloor(origin: Vector3, direction: Vector3, far = 60): Vector3 | null {
     let best: Vector3 | null = null;
@@ -41,6 +52,37 @@ export class CollisionWorld {
     }
     return best;
   }
+}
+
+/** Nearer than this, a wall is all you'd see. */
+const FACING_WALL_M = 2.2;
+/** Beyond this, one open view is as good as another. */
+const OPEN_VIEW_M = 12;
+
+/**
+ * Which way to look on arriving somewhere: as planned, unless that's straight at a wall. Then it's
+ * the way with the most to see, nearest to the plan where there's little in it.
+ */
+export function facing(world: CollisionWorld, eye: Vector3, planned: number): number {
+  const direction = new Vector3();
+  const ahead = (yaw: number) =>
+    world.distance(eye, direction.set(-Math.sin(yaw), 0, -Math.cos(yaw)), OPEN_VIEW_M);
+  if (ahead(planned) >= FACING_WALL_M) return planned;
+  const turns = 24;
+  const view = Array.from({ length: turns }, (_, i) => ahead(planned + (i / turns) * Math.PI * 2));
+  let best = 0;
+  let most = 0;
+  for (let i = 0; i < turns; i++) {
+    // What's in sight that way: straight on, and 15° and 30° to each side.
+    let seen = 0;
+    for (let k = -2; k <= 2; k++) seen += view[(i + k + turns) % turns] ?? 0;
+    seen -= Math.min(i, turns - i) / turns;
+    if (seen > most) {
+      most = seen;
+      best = i;
+    }
+  }
+  return planned + (best / turns) * Math.PI * 2;
 }
 
 export interface PlayerOptions {

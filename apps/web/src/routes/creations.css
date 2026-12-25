@@ -88,9 +88,11 @@
   .studio-creation-head .studio-grow {
     flex: 1 1 calc(100% - 96px - var(--ats-space-3));
   }
+  /* Under the title, starting where it does (and giving up the width of that margin). */
   .studio-creation-head .studio-icon-actions {
-    flex: 1 0 100%;
-    justify-content: flex-end;
+    flex: 1 1 100%;
+    margin: calc(-1 * var(--ats-space-2)) 0 calc(-1 * var(--ats-space-2))
+      calc(96px + var(--ats-space-3) - 10px);
   }
 }
 .studio-creation-head h3 {
@@ -107,6 +109,17 @@
   background: var(--ats-subtle);
   border: 1px solid var(--ats-line);
 }
+/* Nothing photographed yet: the mark, as on the door into it. */
+.studio-thumb--empty {
+  display: grid;
+  place-items: center;
+}
+.studio-thumb--empty > * {
+  opacity: 0.45;
+}
+.creations-import-hint {
+  flex: 1 1 18rem;
+}
 .studio-unfold.studio-unfold--above {
   margin: calc(-1 * var(--ats-space-2)) 0;
 }
@@ -120,6 +133,9 @@
 .studio-version {
   padding: var(--ats-space-3) 0;
   border-top: 1px solid var(--ats-line);
+}
+.studio-version:last-child {
+  padding-bottom: 0;
 }
 .studio-version-main {
   display: flex;

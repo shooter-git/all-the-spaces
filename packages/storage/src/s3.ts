@@ -1,3 +1,4 @@
+import type { Readable } from 'node:stream';
 import {
   DeleteObjectCommand,
   DeleteObjectsCommand,
@@ -48,6 +49,12 @@ export function createStorage(cfg: S3Config) {
       const res = await client.send(new GetObjectCommand({ Bucket, Key }));
       if (!res.Body) throw new Error(`Empty object: ${Key}`);
       return res.Body.transformToByteArray();
+    },
+    /** An object's bytes as they arrive, and how many there are (for sending it on to someone). */
+    async getStream(Key: string): Promise<{ body: Readable; size: number | undefined }> {
+      const res = await client.send(new GetObjectCommand({ Bucket, Key }));
+      if (!res.Body) throw new Error(`Empty object: ${Key}`);
+      return { body: res.Body as Readable, size: res.ContentLength };
     },
     /** Whether an object exists (for skipping uploads of content that's already stored). */
     async has(Key: string): Promise<boolean> {

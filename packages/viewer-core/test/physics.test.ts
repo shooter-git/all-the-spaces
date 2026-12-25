@@ -1,7 +1,7 @@
-import { BoxGeometry, type BufferGeometry } from 'three';
+import { BoxGeometry, type BufferGeometry, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { describe, expect, it } from 'vitest';
-import { CollisionWorld, PlayerController } from '../src/physics.ts';
+import { CollisionWorld, facing, PlayerController } from '../src/physics.ts';
 
 const box = (w: number, h: number, d: number, x: number, y: number, z: number): BufferGeometry =>
   new BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed();
@@ -101,5 +101,50 @@ describe('walking', () => {
     expect(p.recoveries).toBe(before);
     expect(p.position.z).toBeLessThan(-3);
     expect(Math.abs(p.position.y)).toBeLessThan(0.1);
+  });
+});
+
+describe('arriving', () => {
+  // A hall 8 m long (towards +X) and 2 m wide, with you near its west end.
+  const world = new CollisionWorld();
+  world.add(
+    'hall',
+    mergeGeometries([
+      box(0.1, 3, 2, -1, 1.5, 0),
+      box(0.1, 3, 2, 7, 1.5, 0),
+      box(8, 3, 0.1, 3, 1.5, -1),
+      box(8, 3, 0.1, 3, 1.5, 1),
+    ]),
+  );
+  const eye = new Vector3(0, 1.6, 0);
+  /** Where a yaw looks. */
+  const towards = (yaw: number) => [-Math.sin(yaw), -Math.cos(yaw)];
+
+  it('looks as planned where there is something to see', () => {
+    const east = -Math.PI / 2;
+    expect(facing(world, eye, east)).toBe(east);
+    expect(facing(world, eye, east + 0.1)).toBe(east + 0.1);
+  });
+
+  it('turns to the open side of the room when the plan faces a wall', () => {
+    for (const planned of [0, Math.PI, Math.PI / 2]) {
+      const [x = 0, z = 1] = towards(facing(world, eye, planned));
+      expect(x).toBeGreaterThan(0.95);
+      expect(Math.abs(z)).toBeLessThan(0.3);
+    }
+  });
+
+  it('keeps to the plan with walls close all round', () => {
+    const cupboard = new CollisionWorld();
+    cupboard.add(
+      'cupboard',
+      mergeGeometries([
+        box(0.1, 3, 2, -1, 1.5, 0),
+        box(0.1, 3, 2, 1, 1.5, 0),
+        box(2, 3, 0.1, 0, 1.5, -1),
+        box(2, 3, 0.1, 0, 1.5, 1),
+      ]),
+    );
+    expect(Math.abs(facing(cupboard, eye, 0) % (Math.PI * 2))).toBeLessThan(0.9);
   });
 });

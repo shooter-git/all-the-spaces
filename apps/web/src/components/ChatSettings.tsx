@@ -120,7 +120,7 @@ export function ChatSettings({ groupId }: { groupId: string }) {
       </div>
 
       {voice?.available && (
-        <label className="studio-check">
+        <label className="ats-check">
           <input
             type="checkbox"
             checked={voice.on}

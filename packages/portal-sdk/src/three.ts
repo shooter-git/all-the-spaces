@@ -51,7 +51,12 @@ export function createStage(
     dynamicResolution?: boolean;
   } = {},
 ): Stage {
-  const resolution = new ResolutionGovernor({ min: portal.tier === 'low' ? 0.5 : 0.6 });
+  const resolution = new ResolutionGovernor({
+    min: portal.tier === 'low' ? 0.5 : 0.6,
+    // A phone saving battery draws 30 frames a second whatever's in them, and some frames wait for
+    // the processor: fewer pixels would only blur those, so they're put back.
+    detectCpuBound: true,
+  });
   const low = portal.tier === 'low';
   const renderer = new WebGLRenderer({
     antialias: options.antialias ?? !low,

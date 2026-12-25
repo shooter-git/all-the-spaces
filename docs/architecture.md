@@ -83,6 +83,25 @@ how smoothly things ran once a minute (anonymous, kept 90 days): the server uses
 kind of device at a quality that has run smoothly on it (`/api/perf/advice`), and shows Architects
 how their place and each creation run on phones, tablets and computers.
 
+## Opening quickly
+
+What stands between someone and a place is mostly the network, so the first requests go out together:
+
+- **The page asks early.** `index.html` preloads who's here and whether the server is set up;
+  `lib/pages.ts` starts on the code of the page the address opens, and on a place's manifest, before
+  React has decided what to show. Home does the same as someone reaches for Enter. Answers asked for
+  early are kept in memory only, and dropped on signing in or out (`lib/early.ts`).
+- **The service worker waits.** A first visit registers it once the place has opened (or after a
+  while), so filling its cache doesn't compete with the place's own files.
+- **Everything is compressed once.** The build writes Brotli copies beside the app's code, which
+  Caddy sends as they are. Models are compressed as they're sent (Caddy's `models` snippet).
+- **Files stream, and share a lookup.** A place's files go from storage to the browser without being
+  held in memory. They're asked for by the hundred, so who's asking and what they belong to is looked
+  up once a second (`recent.ts`). Any change made through the server forgets those lookups at once:
+  signing out or being taken out of a group counts for the very next file, and so does hiding a room.
+
+A place still loads whole before you're let in, so that nothing loads as you walk.
+
 ## The Studio
 
 Architects build creations in **workspaces**: the creation's source (starting from a blank starter,
@@ -120,6 +139,16 @@ JPEG or WebP unpacked to RGBA. The encoder is WebAssembly from npm (`ktx2-encode
 threads, so the app image and the workbench need nothing installed. Places built before KTX2 keep
 their WebP textures, which the viewer still reads; lightmaps kept from earlier bakes as WebP are
 converted when a place is built again, not baked again.
+
+**Opening a place does the slow work up front**, behind the loading screen, so walking never
+stalls: every file it needs is fetched (nearest rooms first), and each room's shaders are built and
+its shapes and textures sent to the graphics card before the room is added. Shaders are built for
+the light and the picture they'll really be drawn with (`SpaceViewer.compile`), so nothing is built
+twice. Nothing is drawn until the place is complete, and only frames after that count for dynamic
+resolution. On the high tier `ScenePipeline` draws the scene once and works contact shadows out from
+its depth; the sun's shadows are drawn again only when something in them changed. To check a change
+here, count what still reaches the graphics card after `onReady` (`bufferData`, `linkProgram`):
+it should be nothing.
 
 **Lighting is baked as part of every build**, with nobody asked or waiting. Each indoor room is
 baked on its own with its doors closed (daylight from the sky through the windows, soft ceiling

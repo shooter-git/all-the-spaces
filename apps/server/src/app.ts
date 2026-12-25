@@ -9,6 +9,7 @@ import { loadConnectors } from './connectors/registry.ts';
 import { connectorRoutes } from './connectors/routes.ts';
 import type { AppContext } from './context.ts';
 import { Notifier } from './notify.ts';
+import { forgetRecent } from './recent.ts';
 import { sendError } from './reply.ts';
 import { chatRoutes } from './routes/chat.ts';
 import { creationRoutes } from './routes/creations.ts';
@@ -68,6 +69,16 @@ export async function buildApp(ctx: AppContext) {
       status,
       status >= 500 ? 'Something went wrong on the server.' : err.message,
     );
+  });
+
+  // Whatever someone changes here (signing out, removing a person, publishing) counts at once: what
+  // was looked up before it is forgotten before they're told it's done. (Better Auth answers past
+  // `onSend`.) Before any route, so it's on all of them.
+  app.addHook('onSend', async (req) => {
+    if (req.method !== 'GET') forgetRecent();
+  });
+  app.addHook('onResponse', async (req) => {
+    if (req.method !== 'GET') forgetRecent();
   });
 
   // Better Auth parses its own bodies: give it an encapsulated scope where Fastify leaves the

@@ -85,7 +85,7 @@ export function when(iso: string | null): string {
   if (!iso) return 'never';
   const d = new Date(iso);
   const now = new Date();
-  const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   if (d.toDateString() === now.toDateString()) return `today ${time}`;
   const yesterday = new Date(now.getTime() - 86_400_000);
   if (d.toDateString() === yesterday.toDateString()) return `yesterday ${time}`;

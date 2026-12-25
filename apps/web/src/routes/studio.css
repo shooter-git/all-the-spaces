@@ -1,11 +1,16 @@
-.studio-wide {
-  max-width: 900px;
-}
 .studio-actions-row {
   display: flex;
   flex-wrap: wrap;
   gap: var(--ats-space-2);
   align-items: center;
+}
+/* Quiet links beside "Your spaces": the last one's words end where the page does. */
+.studio-head-links {
+  gap: 0;
+  margin-right: calc(-1 * var(--ats-space-3));
+}
+.studio-head-links .ats-button {
+  padding: 0 var(--ats-space-3);
 }
 .studio-small {
   font-size: 0.88rem;
@@ -85,19 +90,6 @@
   min-height: 120px;
   resize: vertical;
   font: inherit;
-}
-.studio-check {
-  display: flex;
-  gap: var(--ats-space-3);
-  align-items: flex-start;
-  min-height: var(--ats-touch);
-}
-.studio-check input {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin-top: 2px;
-  accent-color: var(--ats-accent);
 }
 
 /* ---- A workspace ---------------------------------------------------------------------------- */
@@ -874,11 +866,6 @@
     height: var(--ats-touch);
     min-height: var(--ats-touch);
   }
-}
-/* A setting's explanation, under its label. */
-.studio-check-hint {
-  display: block;
-  margin-top: 2px;
 }
 
 /* The assistant's pictures: rooms from their corners, models from four sides. */

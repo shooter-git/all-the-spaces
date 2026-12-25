@@ -4,6 +4,7 @@ import {
   Group,
   Mesh,
   MeshStandardMaterial,
+  type Object3D,
   SphereGeometry,
   Sprite,
   SpriteMaterial,
@@ -103,7 +104,7 @@ export class AvatarLayer {
   /** Avatars of people who left view (by name and colour), and when. */
   private readonly kept = new Map<string, { avatar: Avatar; since: number }[]>();
   private keptCount = 0;
-  private time = 0;
+  private example: Avatar | null = null;
   /** Someone took a step here (for footstep sounds). */
   onStep?: (position: Vector3) => void;
 
@@ -113,6 +114,15 @@ export class AvatarLayer {
 
   get count() {
     return this.avatars.size;
+  }
+
+  /**
+   * A figure nobody sees, for building the shaders people need before the first one walks in.
+   * It's kept, or they'd be thrown away again.
+   */
+  sample(): Object3D {
+    this.example ??= build('', { name: '', color: '#888888' });
+    return this.example.root;
   }
 
   /** Where everyone is standing (feet). */
@@ -221,7 +231,6 @@ export class AvatarLayer {
   }
 
   update(dt: number, now = clock()) {
-    this.time += dt;
     if (this.keptCount) this.pruneKept(now);
     for (const a of this.avatars.values()) {
       const s = a.snapshots;
@@ -308,7 +317,9 @@ export class AvatarLayer {
       a.phase += dt * (moving ? 9 : 0);
       const bob = moving ? Math.abs(Math.sin(a.phase)) * 0.035 : 0;
       a.body.position.y += (bob - a.body.position.y) * Math.min(1, dt * 12);
-      a.body.rotation.z = moving ? Math.sin(a.phase) * 0.03 : a.body.rotation.z * 0.9;
+      a.body.rotation.z = moving
+        ? Math.sin(a.phase) * 0.03
+        : a.body.rotation.z * Math.exp(-6.3 * dt);
     }
   }
 
@@ -318,6 +329,8 @@ export class AvatarLayer {
     for (const list of this.kept.values()) for (const { avatar } of list) disposeAvatar(avatar);
     this.kept.clear();
     this.keptCount = 0;
+    if (this.example) disposeAvatar(this.example);
+    this.example = null;
     disposeObject(this.root);
   }
 }

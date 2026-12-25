@@ -8,9 +8,10 @@ import { notFound, requireArchitect, requireUser } from '../access.ts';
 import { record } from '../audit.ts';
 import type { AppContext } from '../context.ts';
 import { noEvents } from '../events.ts';
-import { manifestOf } from '../manifests.ts';
+import { manifestById } from '../manifests.ts';
 import { spaceAccess, spaceAccessMany, visibleRooms } from '../privacy.ts';
-import { sendError } from '../reply.ts';
+import { recentAnswers } from '../recent.ts';
+import { sendError, sendStored } from '../reply.ts';
 import { membershipsFor } from '../session.ts';
 import { chunkKey, createSampleSpace, SAMPLES, type SampleName } from '../spaces.ts';
 import { getStorage } from '../storage.ts';
@@ -113,11 +114,11 @@ export async function spaceRoutes(app: FastifyInstance, ctx: AppContext) {
     found: {
       user: { id: string };
       space: { id: string };
-      version: { id: string; manifest: unknown };
+      version: { id: string; manifest: SpaceManifest };
     },
     access?: SpaceAccess,
   ) {
-    const manifest = manifestOf(found.version);
+    const { manifest } = found.version;
     access ??= await accessOf(found.space.id);
     const visible = visibleRooms(
       access,
@@ -125,6 +126,25 @@ export async function spaceRoutes(app: FastifyInstance, ctx: AppContext) {
       manifest.rooms.map((r) => r.key),
     );
     return viewOf(found.version.id, manifest, visible);
+  }
+
+  /** A space's live version, or (for its Architects) the one asked for, with its manifest. */
+  async function versionOf(
+    space: typeof spaces.$inferSelect,
+    isArchitect: boolean,
+    wanted: string | undefined,
+  ) {
+    let id = space.currentVersionId;
+    if (wanted !== undefined) {
+      if (!isArchitect || !z.uuid().safeParse(wanted).success) return null;
+      const [own] = await db
+        .select({ id: spaceVersions.id })
+        .from(spaceVersions)
+        .where(and(eq(spaceVersions.id, wanted), eq(spaceVersions.spaceId, space.id)));
+      id = own?.id ?? null;
+    }
+    const manifest = id && (await manifestById(db, id));
+    return id && manifest ? { id, manifest } : null;
   }
 
   /**
@@ -141,35 +161,34 @@ export async function spaceRoutes(app: FastifyInstance, ctx: AppContext) {
       await notFound(reply, 'That space does not exist.');
       return null;
     }
-    const mine = await membershipsFor(db, user.id);
-    const groupIds = mine.map((m) => m.groupId);
-    const [space] = groupIds.length
-      ? await db
-          .select()
-          .from(spaces)
-          .where(and(eq(spaces.id, req.params.spaceId), inArray(spaces.groupId, groupIds)))
-      : [];
-    const isArchitect = mine.some((m) => m.groupId === space?.groupId && m.role === 'architect');
-    const wanted = req.params.versionId;
-    const versionId =
-      wanted !== undefined
-        ? isArchitect && z.uuid().safeParse(wanted).success
-          ? wanted
-          : null
-        : space?.currentVersionId;
-    const [version] =
-      space && versionId
-        ? await db
-            .select()
-            .from(spaceVersions)
-            .where(and(eq(spaceVersions.id, versionId), eq(spaceVersions.spaceId, space.id)))
-        : [];
+    const [mine, [found]] = await Promise.all([
+      membershipsFor(db, user.id),
+      db.select().from(spaces).where(eq(spaces.id, req.params.spaceId)),
+    ]);
+    const role = mine.find((m) => m.groupId === found?.groupId)?.role;
+    const space = role ? found : undefined;
+    const isArchitect = role === 'architect';
+    const version = space && (await versionOf(space, isArchitect, req.params.versionId));
     if (!space || !version) {
       // Same answer whether it doesn't exist or isn't yours: don't reveal other groups' spaces.
       await notFound(reply, 'That space does not exist.');
       return null;
     }
     return { user, isArchitect, space, version };
+  }
+
+  /**
+   * As `accessibleSpace`, for a place's files: they're asked for by the hundred, all at once, by one
+   * person, and who that is and what they belong to is looked up once a second rather than for each.
+   */
+  const lookups = recentAnswers<Awaited<ReturnType<typeof accessibleSpace>>>(1000);
+  async function accessibleFiles(...[req, reply]: Parameters<typeof accessibleSpace>) {
+    const { spaceId, versionId = '' } = req.params;
+    const who = [req.headers.cookie, req.headers.authorization, spaceId, versionId];
+    const lookup = lookups(JSON.stringify(who), () => accessibleSpace(req, reply));
+    if (lookup.asked) return lookup.answer;
+    // Refused: each request is told so itself.
+    return (await lookup.answer.catch(() => null)) ?? accessibleSpace(req, reply);
   }
 
   app.get('/api/spaces', async (req, reply) => {
@@ -195,25 +214,18 @@ export async function spaceRoutes(app: FastifyInstance, ctx: AppContext) {
       .where(inArray(spaces.groupId, groupIds));
     // What each card draws: only the rooms this person may see.
     const live = rows.filter((r) => r.status === 'ready' && r.currentVersionId);
-    const versions = live.length
-      ? await db
-          .select({ id: spaceVersions.id, manifest: spaceVersions.manifest })
-          .from(spaceVersions)
-          .where(
-            inArray(
-              spaceVersions.id,
-              live.map((r) => r.currentVersionId as string),
-            ),
-          )
-      : [];
     const sketches = new Map<string, SpaceSketch | null>();
-    const accesses = await spaceAccessMany(
-      db,
-      live.map((r) => r.id),
-    );
-    for (const r of live) {
-      const version = versions.find((v) => v.id === r.currentVersionId);
-      if (!version) continue;
+    const [accesses, manifests] = await Promise.all([
+      spaceAccessMany(
+        db,
+        live.map((r) => r.id),
+      ),
+      Promise.all(live.map((r) => manifestById(db, r.currentVersionId as string))),
+    ]);
+    for (const [i, r] of live.entries()) {
+      const manifest = manifests[i];
+      if (!manifest) continue;
+      const version = { id: r.currentVersionId as string, manifest };
       const view = await viewFor({ user, space: r, version }, accesses.get(r.id));
       sketches.set(r.id, sketchOf(view.manifest));
     }
@@ -320,7 +332,7 @@ export async function spaceRoutes(app: FastifyInstance, ctx: AppContext) {
     if (!found.isArchitect) {
       return sendError(reply, 403, 'Only Architects can change who sees which rooms.');
     }
-    const manifest = manifestOf(found.version);
+    const { manifest } = found.version;
     const access = await spaceAccess(db, found.space.id);
     const rules = new Map(
       (await db.select().from(roomPolicies).where(eq(roomPolicies.spaceId, found.space.id))).map(
@@ -365,7 +377,7 @@ export async function spaceRoutes(app: FastifyInstance, ctx: AppContext) {
         })
         .parse(req.body);
       const { roomKey } = req.params;
-      if (!manifestOf(found.version).rooms.some((r) => r.key === roomKey)) {
+      if (!found.version.manifest.rooms.some((r) => r.key === roomKey)) {
         return notFound(reply, 'That room does not exist.');
       }
       const members = new Set(
@@ -450,11 +462,16 @@ export async function spaceRoutes(app: FastifyInstance, ctx: AppContext) {
       const type = CONTENT_TYPES[req.params.file.split('.').pop() ?? ''];
       if (!type || !/^[0-9a-f]{64}\.[a-z0-9]+$/.test(req.params.file))
         return reply.code(404).send();
-      const found = await accessibleSpace(req, reply);
-      if (!found) return;
       const path = `chunks/${req.params.file}`;
-      // Only files of rooms this person may see (the same answer as for a file that doesn't exist).
-      if (!(await viewFor(found)).files.has(path)) return reply.code(404).send();
+      let found = await accessibleFiles(req, reply);
+      if (!found) return;
+      if (!(await viewFor(found)).files.has(path)) {
+        // Perhaps a version published this second: looked up afresh before saying no.
+        found = await accessibleSpace(req, reply);
+        if (!found) return;
+        // Only files of rooms this person may see (the same answer as for one that doesn't exist).
+        if (!(await viewFor(found)).files.has(path)) return reply.code(404).send();
+      }
       const etag = `"${req.params.file.slice(0, 64)}"`;
       reply
         .header('content-type', type)
@@ -462,8 +479,7 @@ export async function spaceRoutes(app: FastifyInstance, ctx: AppContext) {
         // Content-addressed: the bytes behind this URL can never change.
         .header('cache-control', 'private, max-age=31536000, immutable');
       if (req.headers['if-none-match'] === etag) return reply.code(304).send();
-      const bytes = await (await getStorage(ctx)).getBytes(chunkKey(found.space.id, path));
-      return reply.send(Buffer.from(bytes));
+      return sendStored(reply, await getStorage(ctx), chunkKey(found.space.id, path));
     }
   };
   app.get('/api/spaces/:spaceId/chunks/:file', chunkRoute);

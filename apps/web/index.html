@@ -21,6 +21,9 @@
     <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- The first two things the app asks, on their way before its code is (App.tsx). -->
+    <link rel="preload" href="/api/me" as="fetch" crossorigin="use-credentials" />
+    <link rel="preload" href="/api/setup/status" as="fetch" crossorigin="use-credentials" />
     <title>All the Spaces</title>
   </head>
   <body>

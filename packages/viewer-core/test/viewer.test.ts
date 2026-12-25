@@ -1,6 +1,7 @@
 import type { SpaceManifest } from '@ats/space-format';
-import { DataTexture, Texture } from 'three';
+import { DataTexture, PerspectiveCamera, Scene, Texture, type Vector3 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // No WebGL here: a stand-in renderer records what the viewer asks of it.
@@ -10,6 +11,9 @@ const stub = vi.hoisted(() => ({
     forceContextLoss: ReturnType<typeof vi.fn>;
   }[],
   hdr: null as ((texture: unknown) => void) | null,
+  /** The viewer's frame loop, and how many pictures it has drawn. */
+  frame: null as (() => void) | null,
+  drawn: 0,
   /** The drawing buffer the "browser" gives for a canvas size (browsers may give less). */
   grant: (w: number, h: number): [number, number] => [w, h],
 }));
@@ -28,11 +32,12 @@ vi.mock('three', async (importOriginal) => {
     gl = { drawingBufferWidth: 300, drawingBufferHeight: 150 };
     private pixelRatio = 1;
     private size = [300, 150] as [number, number];
-    shadowMap = { enabled: false, type: 0 };
+    shadowMap = { enabled: false, type: 0, autoUpdate: true, needsUpdate: false };
     capabilities = { getMaxAnisotropy: () => 16 };
     extensions = { has: () => false };
     info = {
       autoReset: true,
+      reset: () => {},
       render: { calls: 0, triangles: 0 },
       memory: { geometries: 0, textures: 0 },
     };
@@ -62,7 +67,16 @@ vi.mock('three', async (importOriginal) => {
     getContext() {
       return this.gl;
     }
-    setAnimationLoop() {}
+    getDrawingBufferSize(out: { set(w: number, h: number): unknown }) {
+      return out.set(this.domElement.width, this.domElement.height);
+    }
+    setAnimationLoop(frame: (() => void) | null) {
+      stub.frame = frame;
+    }
+    setRenderTarget() {}
+    render() {
+      stub.drawn++;
+    }
     compileAsync() {
       return Promise.resolve();
     }
@@ -91,6 +105,7 @@ vi.mock('three/examples/jsm/loaders/HDRLoader.js', () => ({
 }));
 
 const { SpaceViewer } = await import('../src/viewer.ts');
+const { shareNormals } = await import('../src/pipeline.ts');
 
 const manifest = (hdri = false) =>
   ({
@@ -111,9 +126,14 @@ const manifest = (hdri = false) =>
 const container = (clientWidth = 400, clientHeight = 300) =>
   ({ appendChild: () => {}, clientWidth, clientHeight }) as unknown as HTMLElement;
 
+/** Tells the viewer its container changed size, as a browser would. */
+let resized = () => {};
+
 beforeEach(() => {
   stub.renderers.length = 0;
   stub.hdr = null;
+  stub.frame = null;
+  stub.drawn = 0;
   stub.grant = (w, h) => [w, h];
   vi.stubGlobal(
     'window',
@@ -124,10 +144,27 @@ beforeEach(() => {
       clearTimeout,
     }),
   );
-  vi.stubGlobal('document', Object.assign(new EventTarget(), { pointerLockElement: null }));
+  // Just enough of a canvas for a name tag.
+  const context = {
+    measureText: () => ({ width: 10 }),
+    beginPath() {},
+    roundRect() {},
+    fill() {},
+    fillText() {},
+  };
+  vi.stubGlobal(
+    'document',
+    Object.assign(new EventTarget(), {
+      pointerLockElement: null,
+      createElement: () => ({ getContext: () => context }),
+    }),
+  );
   vi.stubGlobal(
     'ResizeObserver',
     class {
+      constructor(changed: () => void) {
+        resized = changed;
+      }
       observe() {}
       disconnect() {}
     },
@@ -182,17 +219,19 @@ describe('closing the viewer', () => {
 describe('drawing at the size the browser gives', () => {
   // What the viewer draws into, from the canvas through every effect pass.
   const sizes = (viewer: InstanceType<typeof SpaceViewer>) => {
-    const v = viewer as unknown as {
-      composer: { renderTarget1: { width: number; height: number } } | null;
-      gtao: { width: number; height: number } | null;
+    const { pipeline } = viewer as unknown as {
+      pipeline: {
+        target: { width: number; height: number };
+        gtao: { width: number; height: number };
+      } | null;
     };
     const canvas = viewer.renderer.domElement;
     const gl = viewer.renderer.getContext();
     return {
       canvas: [canvas.width, canvas.height],
       drawingBuffer: [gl.drawingBufferWidth, gl.drawingBufferHeight],
-      effects: [v.composer?.renderTarget1.width, v.composer?.renderTarget1.height],
-      ambientOcclusion: [v.gtao?.width, v.gtao?.height],
+      effects: [pipeline?.target.width, pipeline?.target.height],
+      ambientOcclusion: [pipeline?.gtao.width, pipeline?.gtao.height],
     };
   };
   const open = () =>
@@ -349,6 +388,94 @@ describe('a frame’s cost', () => {
     viewer.dispose();
   });
 
+  /** A place that has all arrived, or not yet, whatever its files. */
+  const opening = (rooms = withRooms([{ isOutdoor: true }])) => {
+    const m = { ...rooms, spawns: [{ key: 'in', roomKey: 'room-0', position: [2, 0, 2], yaw: 0 }] };
+    const viewer = new SpaceViewer(container(), {
+      manifest: m as unknown as SpaceManifest,
+      baseUrl: 'http://x/',
+    });
+    let here = false;
+    Object.defineProperty(viewer.streamer, 'complete', { get: () => here });
+    let now = performance.now();
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const run = (frames: number, ms: number) => {
+      for (let i = 0; i < frames; i++) {
+        now += ms;
+        stub.frame?.();
+      }
+    };
+    return { viewer, run, arrive: () => (here = true) };
+  };
+
+  it('is spent on loading while the place opens: nothing is drawn behind the loading screen', () => {
+    const { viewer, run, arrive } = opening();
+    const ready = vi.fn();
+    viewer.onReady = ready;
+    run(50, 100);
+    expect([stub.drawn, ready.mock.calls.length]).toEqual([0, 0]);
+    // The first picture is there before anyone is shown in.
+    arrive();
+    viewer.onReady = () => ready(stub.drawn);
+    run(1, 100);
+    expect(ready).toHaveBeenCalledWith(1);
+    viewer.dispose();
+  });
+
+  it('doesn’t count while the place opens, so nobody arrives in a blur', () => {
+    const { viewer, run, arrive } = opening();
+    run(60, 100);
+    arrive();
+    run(15, 100); // still settling in
+    expect(viewer.stats()).toMatchObject({ resolutionScale: 1, frameMs: 0 });
+    run(26, 100); // slow from here on: that counts
+    expect(viewer.stats().resolutionScale).toBeLessThan(1);
+    expect(viewer.stats().frameMs).toBeCloseTo(100);
+    viewer.dispose();
+  });
+
+  it('includes the sun’s shadows only when something in them changed', () => {
+    const { viewer, run, arrive } = opening();
+    const { shadowMap } = viewer.renderer;
+    const redrawn = () => {
+      const was = shadowMap.needsUpdate;
+      shadowMap.needsUpdate = false; // as three.js does once it has drawn them
+      return was;
+    };
+    arrive();
+    run(1, 16);
+    expect(redrawn()).toBe(true);
+    run(5, 16);
+    expect(redrawn()).toBe(false);
+    // Walking on far enough moves them along; the light keeps its direction.
+    const direction = viewer.scene.children
+      .filter((o) => (o as { isDirectionalLight?: boolean }).isDirectionalLight)
+      .map((o) => {
+        const sun = o as unknown as { position: Vector3; target: { position: Vector3 } };
+        return () => sun.position.clone().sub(sun.target.position).normalize();
+      })[0] as () => Vector3;
+    const before = direction();
+    viewer.player.teleport([4, 0, 4], 0);
+    run(1, 16);
+    expect(redrawn()).toBe(true);
+    expect(direction().distanceTo(before)).toBeLessThan(1e-6);
+    viewer.dispose();
+  });
+
+  it('includes a new size, taken as the frame starts so the view never flashes blank', () => {
+    const box = { appendChild: () => {}, clientWidth: 400, clientHeight: 300 };
+    const viewer = new SpaceViewer(box as unknown as HTMLElement, {
+      manifest: manifest(),
+      baseUrl: 'http://x/',
+    });
+    box.clientWidth = 800;
+    resized();
+    expect(viewer.renderer.domElement.width).toBe(400);
+    stub.frame?.();
+    expect(viewer.renderer.domElement.width).toBe(800);
+    viewer.dispose();
+  });
+
   it('has no ambient occlusion to give up below the high tier', () => {
     const viewer = new SpaceViewer(container(), { manifest: manifest(), baseUrl: 'http://x/' });
     expect(viewer.stats().ambientOcclusion).toBe('none');
@@ -381,5 +508,20 @@ describe('which way you face', () => {
     viewer.rideLift(link as never, 1);
     expect(viewer.pose().yaw).toBeCloseTo(Math.PI / 2);
     viewer.dispose();
+  });
+});
+
+describe('contact shadows', () => {
+  it('pass on which way surfaces face, for three.js’s smoothing pass to read', () => {
+    const gtao = new GTAOPass(new Scene(), new PerspectiveCamera(), 1, 1);
+    const before = gtao.pdMaterial.fragmentShader;
+    shareNormals(gtao);
+    const after = gtao.pdMaterial.fragmentShader;
+    // Three.js updates may rename what this relies on; then this needs another look.
+    expect(before.match(/exel\.rgb/g)).toHaveLength(3);
+    expect(after.match(/exel\.aaa/g)).toHaveLength(3);
+    expect(gtao.gtaoMaterial.fragmentShader).toContain('#ifndef FRAGMENT_OUTPUT');
+    expect(gtao.pdMaterial.uniforms.tNormal?.value).toBe(gtao.gtaoRenderTarget.texture);
+    gtao.dispose();
   });
 });

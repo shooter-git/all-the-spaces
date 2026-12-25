@@ -1,6 +1,7 @@
 import { Button, IconButton, Notice, Section } from '@ats/ui';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { closesOutside } from '../lib/modal.ts';
 import {
   disablePush,
   enablePush,
@@ -64,8 +65,10 @@ export function NotificationSheet({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    dialog.current?.showModal();
+    if (!dialog.current) return;
+    dialog.current.showModal();
     if (document.pointerLockElement) document.exitPointerLock();
+    return closesOutside(dialog.current);
   }, []);
   const go = (id: string, url: string | null) => {
     void markRead([id]);

@@ -182,6 +182,42 @@ describe('live presence after a drop', () => {
   });
 });
 
+describe('getting in the first time', () => {
+  it('tries again when the service does not answer, and is in once it does', async () => {
+    rooms.fail = true;
+    const joining = join();
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(tickets).toBe(2);
+    expect(rooms.joins).toBe(0);
+    expect(status).toContain('reconnecting');
+    rooms.fail = false;
+    await vi.advanceTimersByTimeAsync(5000);
+    (await joining).leave();
+    expect(status).toContain('connected');
+  });
+
+  it('stops trying for someone who has left the place', async () => {
+    rooms.fail = true;
+    const gone = new AbortController();
+    const nothing = () => {};
+    const joining = joinPresence(
+      's1',
+      viewer as unknown as SpaceViewer,
+      nothing,
+      nothing,
+      nothing,
+      nothing,
+      gone.signal,
+    );
+    const refused = expect(joining).rejects.toThrow('down');
+    await vi.advanceTimersByTimeAsync(100);
+    gone.abort();
+    await vi.advanceTimersByTimeAsync(60_000);
+    await refused;
+    expect(tickets).toBe(1);
+  });
+});
+
 describe('sending where you are', () => {
   it('sends from the frame loop 20 times a second, with your own time, and not while still', async () => {
     let now = 1000;

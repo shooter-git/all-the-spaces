@@ -68,14 +68,33 @@ let updateSW: ((reload?: boolean) => Promise<void>) | undefined;
 const updateListeners = new Set<() => void>();
 let updateReady = false;
 
+/** How long the first visit's copy of the app waits, at most, for a place to finish opening. */
+const OPENING_MS = 60_000;
+
 export function startServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  updateSW = registerSW({
-    onNeedRefresh() {
-      updateReady = true;
-      for (const l of updateListeners) l();
-    },
-  });
+  const register = () => {
+    updateSW = registerSW({
+      onNeedRefresh() {
+        updateReady = true;
+        for (const l of updateListeners) l();
+      },
+    });
+  };
+  // Been here before: look for a new version straight away.
+  if (navigator.serviceWorker.controller) return register();
+  // The first visit: keeping a copy of the whole app for next time (about 3 MB) waits until what
+  // they came for is on screen, rather than sharing the connection with it.
+  let waiting = true;
+  const once = () => {
+    if (!waiting) return;
+    waiting = false;
+    window.removeEventListener('ats:open', once);
+    register();
+  };
+  window.addEventListener('ats:open', once);
+  const opening = /^\/space\/[\w-]+\/?$/.test(window.location.pathname);
+  window.setTimeout(once, opening ? OPENING_MS : 4000);
 }
 
 /** True when a new version of the app has downloaded and is waiting. */

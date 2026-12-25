@@ -2,7 +2,9 @@ import { Button, Icon } from '@ats/ui';
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { api, type Me } from './lib/api.ts';
+import { forgetAnswers } from './lib/early.ts';
 import { NotificationsProvider } from './lib/notifications.tsx';
+import { loadHome, loadSpaceView } from './lib/pages.ts';
 
 // Each page is fetched when it's first opened, so signing in or joining doesn't download the 3D
 // viewer, the terminal or the live connections first.
@@ -20,7 +22,7 @@ const Creations = lazy(() =>
 const GroupSettings = lazy(() =>
   import('./routes/GroupSettings.tsx').then((m) => ({ default: m.GroupSettings })),
 );
-const Home = lazy(() => import('./routes/Home.tsx').then((m) => ({ default: m.Home })));
+const Home = lazy(() => loadHome().then((m) => ({ default: m.Home })));
 const Join = lazy(() => import('./routes/Join.tsx').then((m) => ({ default: m.Join })));
 const NewPlace = lazy(() => import('./routes/NewPlace.tsx').then((m) => ({ default: m.NewPlace })));
 const People = lazy(() => import('./routes/People.tsx').then((m) => ({ default: m.People })));
@@ -41,9 +43,7 @@ const ServerInfo = lazy(() =>
 );
 const Setup = lazy(() => import('./routes/Setup.tsx').then((m) => ({ default: m.Setup })));
 const SignIn = lazy(() => import('./routes/SignIn.tsx').then((m) => ({ default: m.SignIn })));
-const SpaceView = lazy(() =>
-  import('./routes/SpaceView.tsx').then((m) => ({ default: m.SpaceView })),
-);
+const SpaceView = lazy(() => loadSpaceView().then((m) => ({ default: m.SpaceView })));
 const StudioSpace = lazy(() =>
   import('./routes/StudioSpace.tsx').then((m) => ({ default: m.StudioSpace })),
 );
@@ -80,7 +80,7 @@ function Loading() {
   return (
     <main className="ats-screen">
       <div className="ats-center">
-        <p className="ats-muted">Loading…</p>
+        <p className="ats-muted ats-late">Loading…</p>
       </div>
     </main>
   );
@@ -210,6 +210,8 @@ export function App() {
       <Navigate to="/account" replace />
     );
   const afterSignIn = async () => {
+    // Whoever this is, they start with nothing the last person was shown.
+    forgetAnswers();
     await refresh();
     const link = recall(PENDING_LINK);
     if (link && LINK_CALLBACK.test(link)) {

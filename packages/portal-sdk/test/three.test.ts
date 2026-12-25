@@ -71,10 +71,10 @@ describe('a stage', () => {
     renderer?.setPixelRatio.mockImplementation(() => happened.at(-1)?.push('resize'));
     stage.loop(() => happened.at(-1)?.push('draw'));
     const tick = renderer?.setAnimationLoop.mock.lastCall?.[0] as (now: number) => void;
-    // Two seconds of slow frames once it has loaded: the resolution steps down at least once.
+    // A second and a half of slow frames once it has loaded: the resolution steps down once.
     portal.ready();
     const start = performance.now() + 5000;
-    for (let i = 1; i <= 70; i++) {
+    for (let i = 1; i <= 50; i++) {
       happened.push([]);
       tick(start + i * 30);
     }
@@ -85,7 +85,10 @@ describe('a stage', () => {
     stage.dispose();
   });
 
-  /** A stage on a clock of its own: `slow(seconds)` plays slow frames (30 ms) and moves it on. */
+  /**
+   * A stage on a clock of its own: `slow(seconds)` plays slow frames (40 ms, less with fewer pixels
+   * unless `capped`) and moves it on.
+   */
   const timed = async () => {
     let clock = 1000;
     const now = vi.spyOn(performance, 'now').mockImplementation(() => clock);
@@ -93,10 +96,10 @@ describe('a stage', () => {
     const stage = createStage(portal);
     stage.loop(() => {});
     const tick = made.renderers.at(-1)?.setAnimationLoop.mock.lastCall?.[0] as (n: number) => void;
-    const slow = (seconds: number) => {
+    const slow = (seconds: number, capped = false) => {
       const end = clock + seconds * 1000;
       while (clock < end) {
-        clock += 30;
+        clock += capped ? 33.3 : 40 * stage.resolution.scale ** 2;
         tick(clock);
       }
     };
@@ -119,6 +122,16 @@ describe('a stage', () => {
     // From then on, slow frames draw fewer pixels.
     slow(3);
     expect(stage.resolution.scale).toBeLessThan(1);
+    done();
+  });
+
+  it('doesn’t stay blurry when fewer pixels don’t make frames faster', async () => {
+    const { portal, stage, slow, done } = await timed();
+    portal.ready();
+    slow(5);
+    // Low Power Mode: 30 frames a second, however little there is to draw.
+    slow(6, true);
+    expect(stage.resolution.scale).toBe(1);
     done();
   });
 

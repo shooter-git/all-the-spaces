@@ -6,9 +6,10 @@
 }
 .privacy-room {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--ats-space-2);
-  padding: var(--ats-space-3) 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ats-space-2) var(--ats-space-3);
+  padding: var(--ats-space-2) 0;
   border-bottom: 1px solid var(--ats-line);
 }
 .privacy-room:last-child {
@@ -32,7 +33,17 @@
   font-size: 0.8rem;
 }
 .privacy-room .ats-segmented {
-  justify-self: start;
+  justify-self: end;
+}
+/* Phones: the words are enough, so a room's name and who sees it share a line. */
+@media (max-width: 480px) {
+  .privacy-room .ats-segmented .ats-icon {
+    display: none;
+  }
+  .privacy-room .ats-segmented label {
+    padding: 0 7px;
+    font-size: 0.85rem;
+  }
 }
 .privacy-asks {
   font-size: 0.88rem;
@@ -40,15 +51,11 @@
 select.privacy-asks {
   width: auto;
   min-height: 40px;
-  justify-self: start;
-}
-.privacy-asks--none {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  color: var(--ats-text-muted);
+  grid-column: 1 / -1;
+  justify-self: end;
 }
 .privacy-more {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -89,13 +96,10 @@ select.privacy-owner {
 @media (min-width: 760px) {
   .privacy-room {
     grid-template-columns: minmax(8rem, 1fr) auto 13rem;
-    align-items: center;
     column-gap: var(--ats-space-4);
   }
-  .privacy-more {
-    grid-column: 1 / -1;
-  }
   select.privacy-asks {
+    grid-column: auto;
     justify-self: stretch;
   }
 }

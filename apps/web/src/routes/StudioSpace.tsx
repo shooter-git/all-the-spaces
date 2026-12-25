@@ -104,11 +104,11 @@ export function StudioSpace() {
 
   return (
     <main className="ats-screen">
-      <div className="ats-container ats-stack studio-wide">
+      <div className="ats-container ats-stack ats-container--wide">
         <header className="ats-stack" style={{ gap: 6 }}>
           <div className="studio-actions-row" style={{ justifyContent: 'space-between' }}>
             <BackLink to="/" label="Your spaces" />
-            <div className="studio-actions-row">
+            <div className="studio-actions-row studio-head-links">
               <Link
                 className="ats-button ats-button--ghost"
                 to={`/studio/requests?space=${spaceId}`}

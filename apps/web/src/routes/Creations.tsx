@@ -1,4 +1,4 @@
-import { Button, Icon, IconButton, Notice, Section } from '@ats/ui';
+import { BrandMark, Button, Icon, IconButton, Notice, Section } from '@ats/ui';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { BackLink } from '../components/BackLink.tsx';
@@ -41,7 +41,7 @@ const date = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, {
     day: 'numeric',
     month: 'short',
-    hour: '2-digit',
+    hour: 'numeric',
     minute: '2-digit',
   });
 
@@ -121,7 +121,7 @@ export function Creations() {
 
   return (
     <main className="ats-screen">
-      <div className="ats-container ats-stack studio-wide creations-page">
+      <div className="ats-container ats-stack ats-container--wide creations-page">
         <header className="ats-stack" style={{ gap: 6 }}>
           <div>
             <BackLink to="/" label="Your spaces" />
@@ -135,7 +135,7 @@ export function Creations() {
 
         {studio && (
           <div className="studio-actions-row">
-            <label className="ats-button ats-button--ghost studio-file">
+            <label className="ats-button studio-file">
               <Icon name="upload" size={16} />
               {importing ? 'Importing…' : 'Import a creation'}
               <input
@@ -149,15 +149,15 @@ export function Creations() {
                 }}
               />
             </label>
-            <span className="ats-muted studio-small">
-              From a .atcreation file downloaded on another server. It arrives on the shelf.
-            </span>
             {hosts.length > 0 && !fromRepository && (
-              <Button variant="ghost" onClick={() => setFromRepository(true)}>
+              <Button onClick={() => setFromRepository(true)}>
                 <Icon name="link" size={16} />
                 From a repository
               </Button>
             )}
+            <span className="ats-muted studio-small creations-import-hint">
+              Import takes a .atcreation file downloaded on another server. It arrives on the shelf.
+            </span>
           </div>
         )}
         {studio && fromRepository && (
@@ -176,7 +176,7 @@ export function Creations() {
         )}
         {imported && <Notice>{imported}</Notice>}
         {error && <Notice tone="error">{error}</Notice>}
-        {!studio && !error && <p className="ats-muted">Loading…</p>}
+        {!studio && !error && <p className="ats-muted ats-late">Loading…</p>}
 
         {inProgress.length > 0 && (
           <Section title="Being built">
@@ -565,7 +565,9 @@ function CreationCard({
             loading="lazy"
           />
         ) : (
-          <div className="studio-thumb studio-thumb--empty" aria-hidden="true" />
+          <div className="studio-thumb studio-thumb--empty" aria-hidden="true">
+            <BrandMark size={26} />
+          </div>
         )}
         <div className="studio-grow">
           <h3>{creation.title}</h3>

@@ -96,7 +96,7 @@ function describe(e: ActivityEntry): string {
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 const time = (iso: string) =>
-  new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
 export function Activity({ me }: { me: Me }) {
   const group = me.groups[0];
@@ -128,7 +128,7 @@ export function Activity({ me }: { me: Me }) {
       title="Activity"
       intro="Who did what in your group, newest first. Nothing anyone types to an assistant or in a terminal is ever recorded."
     >
-      <label className="studio-check">
+      <label className="ats-check">
         <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
         Include housekeeping (opening workspaces, checks, previews)
       </label>
