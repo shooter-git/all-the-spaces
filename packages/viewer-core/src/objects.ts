@@ -138,24 +138,31 @@ export class RoomObjects {
     this.raycaster.far = REACH;
   }
 
-  /** Which objects glow (the ones holding creations). */
-  setHighlighted(keys: Iterable<string>) {
-    for (const m of this.shimmering) {
-      m.emissive.copy(m.userData.shimmerBase as Color);
-      (m.userData.rim as Rim).value = 0;
-    }
-    this.highlighted = new Set(keys);
+  /** Which objects glow (the ones holding creations). True if that changed anything. */
+  setHighlighted(keys: Iterable<string>): boolean {
+    const next = new Set(keys);
+    if (next.size === this.highlighted.size && [...next].every((k) => this.highlighted.has(k)))
+      return false;
+    this.highlighted = next;
+    // Those that glow already are left as they are: making their glow again would hold up a frame.
+    this.prepare(this.root);
     const halos: Mesh[] = [];
     this.root.traverse((o) => {
-      if (o.userData.halo) halos.push(o as Mesh);
-      for (const m of materialsOf(o)) if (m.userData.shimmer) m.userData.shimmer = false;
+      if (!(o instanceof Mesh) || within(o, next)) return;
+      if (o.userData.halo) halos.push(o);
+      for (const m of materialsOf(o)) {
+        if (!m.userData.shimmer) continue;
+        m.userData.shimmer = false;
+        m.emissive.copy(m.userData.shimmerBase as Color);
+        (m.userData.rim as Rim).value = 0;
+      }
     });
     for (const h of halos) {
       h.removeFromParent();
       (h.material as Material).dispose();
     }
-    this.prepare(this.root);
     this.collect();
+    return true;
   }
 
   /** Finds the shimmering materials afresh: call when rooms have been added or removed. */
@@ -247,6 +254,23 @@ export class RoomObjects {
       if (room.visible && worldBox(room).distanceToPoint(origin) <= far) visit(room);
     }
     return out;
+  }
+
+  /**
+   * What's still to be done before pointing at things around a point is quick: dense shapes
+   * without a bounds tree, each a moment's work.
+   */
+  slowToPointAt(point: Vector3, far: number): (() => void)[] {
+    const out: { distance: number; build: () => void }[] = [];
+    for (const room of this.root.children) {
+      if (!room.visible || worldBox(room).distanceToPoint(point) > far) continue;
+      room.traverseVisible((o) => {
+        if (!(o instanceof Mesh) || o.userData.halo || o.geometry.boundsTree || !isDense(o)) return;
+        const distance = worldSphere(o).distanceToPoint(point);
+        if (distance <= far) out.push({ distance, build: () => accelerate(o) });
+      });
+    }
+    return out.sort((a, b) => a.distance - b.distance).map(({ build }) => build);
   }
 
   /** The object under a point on screen (within reach), if any. */
@@ -346,15 +370,16 @@ function worldBox(room: Object3D): Box3 {
   return b;
 }
 
+function isDense(mesh: Mesh): boolean {
+  if ((mesh as { isInstancedMesh?: boolean }).isInstancedMesh) return false;
+  const g = mesh.geometry;
+  return (g.index?.count ?? g.getAttribute('position')?.count ?? 0) / 3 > DENSE_TRIANGLES;
+}
+
 /** Gives a dense shape a bounds tree (once), leaving its geometry as it is. */
 function accelerate(mesh: Mesh) {
-  if ((mesh as { isInstancedMesh?: boolean }).isInstancedMesh) return;
-  const g = mesh.geometry;
-  if (!g.boundsTree) {
-    const triangles = (g.index?.count ?? g.getAttribute('position')?.count ?? 0) / 3;
-    if (triangles <= DENSE_TRIANGLES) return;
-    g.boundsTree = new MeshBVH(g, { indirect: true });
-  }
+  if (!isDense(mesh)) return;
+  mesh.geometry.boundsTree ??= new MeshBVH(mesh.geometry, { indirect: true });
   mesh.raycast = acceleratedRaycast;
 }
 
@@ -374,6 +399,12 @@ function keyOf(o: Object3D | null): string | null {
     if (key) return key;
   }
   return null;
+}
+
+/** Whether something is one of these objects, or part of (or standing on) one. */
+function within(o: Object3D, keys: Set<string>): boolean {
+  for (let n: Object3D | null = o; n; n = n.parent) if (keys.has(objectKey(n) ?? '')) return true;
+  return false;
 }
 
 /** Drawn right now: rooms out of sight stay loaded, but hidden (and can't be pointed at). */

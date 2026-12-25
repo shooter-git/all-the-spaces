@@ -398,7 +398,9 @@ describe.skipIf(!adminUrl)('server flows', () => {
   it('sends whole files, and never lets an error be kept as one', async () => {
     const get = () =>
       app.inject({ method: 'GET', url: chunkUrl, headers: { cookie: memberCookie } });
-    const key = [...t.storage.objects.keys()].find((k) => k.endsWith(chunkUrl.split('/').at(-1)!));
+    const key = [...t.storage.objects.keys()].find((k) =>
+      chunkUrl.endsWith(k.split('/').at(-1) ?? k),
+    );
     const bytes = t.storage.objects.get(key as string) as Uint8Array;
     const whole = await get();
     expect(whole.headers['content-length']).toBe(String(bytes.byteLength));

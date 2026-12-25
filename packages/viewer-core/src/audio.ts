@@ -156,8 +156,6 @@ export class SpaceAudio {
     this.outsideFilter.connect(this.outside).connect(this.env);
     this.wind(ctx);
     this.scheduleBirds();
-
-    void this.loadRecordings();
   }
 
   /** Fades the space out (e.g. while a creation is open); `resume` brings it back. */
@@ -281,7 +279,11 @@ export class SpaceAudio {
     );
   }
 
-  private async loadRecordings() {
+  /**
+   * Fetches the recordings (footsteps, doors, everyday sounds). Called once the place is open:
+   * thirty small files would otherwise hold up the rooms.
+   */
+  async loadRecordings() {
     const ctx = this.ctx;
     if (!ctx) return;
     await Promise.all(

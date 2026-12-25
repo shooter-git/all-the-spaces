@@ -62,6 +62,10 @@ const removedFromGroup = () => window.location.replace('/');
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** What was there already when nothing in it changed, so nothing that follows it starts over. */
+const unlessSame = <T,>(now: T, next: T): T =>
+  JSON.stringify(now) === JSON.stringify(next) ? now : next;
+
 const SIGNED_OUT = "You're signed out. Sign in again to come back in.";
 
 /** Phones with little memory, and iPhones (which allow only one 3D view at a time). */
@@ -185,12 +189,19 @@ export function SpaceView({ me }: { me: Me }) {
   useEffect(() => {
     if (!spaceId) return;
     const load = () => {
-      listCreations(spaceId).then(setCreations, () => {});
-      if (!reviewing) objectRequests(spaceId).then(setRequested, () => {});
+      listCreations(spaceId).then(
+        (next) => setCreations((now) => unlessSame(now, next)),
+        () => {},
+      );
+      if (!reviewing)
+        objectRequests(spaceId).then(
+          (next) => setRequested((now) => unlessSame(now, next)),
+          () => {},
+        );
     };
-    void load();
-    // "n inside" stays fresh.
-    const t = window.setInterval(load, 15_000);
+    load();
+    // New creations and requests show up while you're here (not while you're looking elsewhere).
+    const t = window.setInterval(() => document.hidden || load(), 15_000);
     return () => window.clearInterval(t);
   }, [spaceId, reviewing, manifest]);
   const byObject = useMemo(
@@ -307,10 +318,12 @@ export function SpaceView({ me }: { me: Me }) {
     setManifest,
   });
 
-  // Objects that hold creations shimmer.
+  // Objects that hold creations shimmer. Told as soon as both are here, before the place opens:
+  // then their glow is made while it loads.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again for each new 3D view
   useEffect(() => {
-    if (ready) viewerRef.current?.setHighlighted(byObject.keys());
-  }, [ready, byObject]);
+    viewerRef.current?.setHighlighted(byObject.keys());
+  }, [byObject, manifest, released, ready]);
 
   const labelOf = useCallback(
     (key: string) =>

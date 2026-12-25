@@ -5,6 +5,7 @@ import {
   MeshStandardMaterial,
   PerspectiveCamera,
   SphereGeometry,
+  Vector3,
 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { RoomObjects } from '../src/objects.ts';
@@ -63,7 +64,52 @@ describe('pointing at things', () => {
   });
 });
 
+describe('making things quick to point at ahead of time', () => {
+  it('sorts the dense shapes around you, nearest first, and only once', () => {
+    const { root, near, far } = scene();
+    const objects = new RoomObjects(root, false);
+    const chores = objects.slowToPointAt(new Vector3(), 8);
+    expect(chores).toHaveLength(1); // not the chair (simple), nor the statue (far away)
+    chores[0]?.();
+    expect(near.geometry.boundsTree).toBeDefined();
+    expect(far.geometry.boundsTree).toBeUndefined();
+    expect(objects.slowToPointAt(new Vector3(), 8)).toEqual([]);
+  });
+});
+
 describe('glowing objects in a room that doesn’t move', () => {
+  it('leaves things alone when the same ones glow, and only changes what’s different', () => {
+    const { root, chair, far } = scene();
+    const objects = new RoomObjects(root, false);
+    const halos = (o: Mesh) => o.children.filter((c) => c.userData.halo);
+    expect(objects.setHighlighted(['chair'])).toBe(true);
+    const [halo, material] = [halos(chair)[0], chair.material];
+    // The list is read again every few seconds: making it all afresh would hold up a frame.
+    expect(objects.setHighlighted(['chair'])).toBe(false);
+    expect(objects.setHighlighted(['statue', 'chair'])).toBe(true);
+    expect([halos(chair)[0], chair.material]).toEqual([halo, material]);
+    expect(halos(far).length).toBeGreaterThan(0);
+    // No longer holding anything: back to how it was.
+    objects.update(0.1);
+    expect((chair.material as MeshStandardMaterial).emissive.getHex()).not.toBe(0);
+    expect(objects.setHighlighted(['statue'])).toBe(true);
+    expect(halos(chair)).toEqual([]);
+    objects.update(0.1);
+    expect((chair.material as MeshStandardMaterial).emissive.getHex()).toBe(0);
+    expect((far.material as MeshStandardMaterial).emissive.getHex()).not.toBe(0);
+  });
+
+  it('keeps the glow on what stands on a glowing object', () => {
+    const { root, chair } = scene();
+    const cup = new Mesh(new BoxGeometry(0.1, 0.1, 0.1), new MeshStandardMaterial());
+    cup.userData.objectKey = 'cup';
+    chair.add(cup);
+    const objects = new RoomObjects(root, false);
+    objects.setHighlighted(['chair']);
+    objects.setHighlighted(['chair', 'statue']);
+    expect(cup.children.some((c) => c.userData.halo)).toBe(true);
+  });
+
   it('places each halo on its object', () => {
     const { root, chair } = scene();
     const objects = new RoomObjects(root, false);

@@ -121,6 +121,16 @@ threads, so the app image and the workbench need nothing installed. Places built
 their WebP textures, which the viewer still reads; lightmaps kept from earlier bakes as WebP are
 converted when a place is built again, not baked again.
 
+**Opening a place does the slow work up front**, behind the loading screen, so walking never
+stalls: every file it needs is fetched (nearest rooms first), and each room's shaders are built and
+its shapes and textures sent to the graphics card before the room is added. Shaders are built for
+the light and the picture they'll really be drawn with (`SpaceViewer.compile`), so nothing is built
+twice. Nothing is drawn until the place is complete, and only frames after that count for dynamic
+resolution. On the high tier `ScenePipeline` draws the scene once and works contact shadows out from
+its depth; the sun's shadows are drawn again only when something in them changed. To check a change
+here, count what still reaches the graphics card after `onReady` (`bufferData`, `linkProgram`):
+it should be nothing.
+
 **Lighting is baked as part of every build**, with nobody asked or waiting. Each indoor room is
 baked on its own with its doors closed (daylight from the sky through the windows, soft ceiling
 lights, furniture casting shadows), by Blender running the space builder's `bake_room.py`. The app

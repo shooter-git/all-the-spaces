@@ -30,15 +30,10 @@ import {
   Vector2,
   Vector3,
   WebGLRenderer,
-  WebGLRenderTarget,
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import type { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { type AudioOut, SpaceAudio } from './audio.ts';
 import { AvatarLayer } from './avatars.ts';
 import { closedDoors, SwingingDoors } from './doors.ts';
@@ -47,9 +42,11 @@ import { ktx2Loader } from './ktx2.ts';
 import { RoomObjects } from './objects.ts';
 import { FrameStats } from './perf.ts';
 import { CollisionWorld, PlayerController } from './physics.ts';
+import { ScenePipeline } from './pipeline.ts';
 import { needsSunShadows, roomAt } from './rooms.ts';
 import { disposeObject, RoomStreamer, type StreamStats } from './streamer.ts';
 import { sharpen } from './textures.ts';
+import { Uploader } from './uploader.ts';
 
 /** The device's quality tier: the protocol's tiers, which creations get too. */
 export type Quality = Tier;
@@ -63,6 +60,15 @@ const DETAIL_BUDGETS: Record<Quality, number> = {
   mid: 512 * 1024 * 1024,
   high: 1024 * 1024 * 1024,
 };
+
+/** How quickly you turn towards where you tapped (a share of what's left, per second). */
+const TURN_RATE = 9.75;
+/** How far the sun's shadows reach around you (metres). */
+const SHADOW_REACH_M = 11;
+/** How long after a place opens its frame times start to count (it's still settling in). */
+const SETTLE_MS = 2000;
+/** How far around you things are made quick to point at, ahead of time (metres). */
+const POINTING_REACH_M = 8;
 
 export interface ViewerOptions {
   manifest: SpaceManifest;
@@ -195,11 +201,26 @@ export class SpaceViewer {
   private landing: string | null = null;
   private readonly euler = new Euler(0, 0, 0, 'YXZ');
   private readonly quality: Quality;
+  private readonly uploader = new Uploader();
+  /** The sky (which lights everything) has arrived, or won't. */
+  private readonly skyReady: Promise<void>;
+  /** The container changed size since the last frame. */
+  private resized = false;
+  /** From when frame times count, for the stats and for dynamic resolution. */
+  private settledAt = Number.POSITIVE_INFINITY;
+  /** Where the sun's shadows were last drawn for, and which rooms were on show then. */
+  private shadowsFor = '';
+  /** Shapes near you still to be made quick to point at, while nothing else is going on. */
+  private chores: (() => void)[] = [];
+  private choresFor = '';
+  private idle: number | null = null;
   private readonly sun = new DirectionalLight('#fff4e6', 1.6);
   private readonly sunDirection = new Vector3(0.4, 1, 0.3).normalize();
+  private readonly across = new Vector3();
+  private readonly upwards = new Vector3();
   private hemisphere!: HemisphereLight;
-  private composer: EffectComposer | null = null;
-  private gtao: GTAOPass | null = null;
+  /** How the high tier draws (the others draw straight to the canvas). */
+  private readonly pipeline: ScenePipeline | null;
   private readonly baseUrl: string;
   /** Each room's lighting image, shared by its full and lighter detail. */
   private readonly lightmaps = new Map<string, Promise<Texture>>();
@@ -219,16 +240,17 @@ export class SpaceViewer {
     this.baseUrl = options.baseUrl;
     // Smooth edges at every quality: multisampling is cheap on phones' graphics chips, and
     // jagged edges are what make a scene look broken. The high tier multisamples where it draws the
-    // scene (see `setupPostprocessing`) and only copies the result to the canvas, so its canvas
-    // doesn't need it: on a big screen that saves up to hundreds of megabytes of graphics memory.
+    // scene (see `ScenePipeline`) and only copies the result to the canvas, so its canvas needs
+    // neither that nor depth: on a big screen that saves up to hundreds of megabytes of graphics
+    // memory.
     this.renderer = new WebGLRenderer({
       antialias: quality !== 'high',
+      depth: quality !== 'high',
       powerPreference: 'high-performance',
     });
     this.fullPixelRatio = Math.min(window.devicePixelRatio, quality === 'low' ? 1.5 : 2);
     this.renderer.setPixelRatio(this.fullPixelRatio);
-    // When frames are slow, ambient occlusion goes before any pixels do (it draws everything a
-    // second time), and pixels go only while fewer of them make frames faster: a frame held up by
+    // When frames are slow, ambient occlusion goes before any pixels do, and pixels go only while fewer of them make frames faster: a frame held up by
     // the processor (too many things to draw) only gets blurrier with fewer pixels.
     this.resolution =
       options.dynamicResolution === false
@@ -246,6 +268,7 @@ export class SpaceViewer {
     // Soft sun shadows on mid and high tiers, in places that have any light that isn't baked.
     this.renderer.shadowMap.enabled = quality !== 'low' && needsSunShadows(this.manifest);
     this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false; // see `followWithSun`
     this.renderer.domElement.style.display = 'block';
     // Always fills its container, however many pixels are drawn (dynamic resolution).
     this.renderer.domElement.style.width = '100%';
@@ -260,8 +283,10 @@ export class SpaceViewer {
     // (the sun, doors, people) works out where it is each frame.
     this.scene.matrixAutoUpdate = false;
 
-    this.setupLighting();
-    this.setupPostprocessing();
+    this.skyReady = this.setupLighting();
+    // Ambient occlusion on the high tier only: phones can't spare it, and baked lighting already
+    // shades rooms' corners.
+    this.pipeline = quality === 'high' ? new ScenePipeline(this.scene, this.camera) : null;
     this.scene.add(closedDoors(this.manifest, this.world));
     this.audio = new SpaceAudio(this.manifest, options.soundsUrl ?? '', options.audio ?? null);
     this.doors = new SwingingDoors(this.manifest);
@@ -290,20 +315,30 @@ export class SpaceViewer {
       sharpen(object, this.anisotropy);
       this.objects.prepare(object);
       await this.applyLightmap(key, object);
-      // Compile the room's shaders and upload its textures now, while the place is opening, so
-      // walking into it later doesn't stall a frame.
-      await this.renderer.compileAsync(object, this.camera, this.scene).catch(() => {});
+      // Build the room's shaders and send its shapes and textures to the graphics card now, while
+      // the place is opening, so walking into it later doesn't stall a frame.
+      await this.skyReady;
+      if (this.disposed) return;
+      await this.compile(object);
+      if (this.disposed) return;
       object.traverse((o) => {
         if (!(o instanceof Mesh)) return;
         for (const m of Array.isArray(o.material) ? o.material : [o.material])
           for (const value of Object.values(m))
             if ((value as Texture)?.isTexture) this.renderer.initTexture(value as Texture);
       });
+      this.uploader.upload(this.renderer, object);
     };
     // What's in the rooms changes only as rooms come and go.
     this.streamer.onRoomsChanged = () => this.objects.collect();
     this.scene.add(this.streamer.root);
     this.scene.add(this.avatars.root);
+    // What isn't part of a room: doors, what's outside, and people (before the first walks in).
+    void this.skyReady.then(() => {
+      if (this.disposed) return;
+      void this.compile(this.scene);
+      void this.compile(this.avatars.sample());
+    });
 
     this.input.attach(this.renderer.domElement, { pointerLock: !options.touch });
 
@@ -323,13 +358,18 @@ export class SpaceViewer {
       this.setRoom(this.manifest.rooms.find((r) => r.key === spawn.roomKey) ?? null);
     }
 
-    this.resizeObserver = new ResizeObserver(() => this.resize());
+    // Resizing empties the canvas, and observers hear of it after the frame was drawn: do it as
+    // the next one starts, or the view would flash blank.
+    this.resizeObserver = new ResizeObserver(() => {
+      this.resized = true;
+    });
     this.resizeObserver.observe(container);
     this.resize();
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
-  private setupLighting() {
+  /** Sets up the light; done when the sky has loaded (or couldn't). */
+  private setupLighting(): Promise<void> {
     const { sky, ground, sunDirection, hdri } = this.manifest.lighting;
     this.scene.background = new Color(sky);
     // Indoors, light bouncing off floors and walls fills in ceilings; a warm "ground" colour stands
@@ -344,10 +384,10 @@ export class SpaceViewer {
       const size = this.quality === 'high' ? 2048 : 1024;
       this.sun.shadow.mapSize.set(size, size);
       const cam = this.sun.shadow.camera;
-      cam.left = -11;
-      cam.right = 11;
-      cam.top = 11;
-      cam.bottom = -11;
+      cam.left = -SHADOW_REACH_M;
+      cam.right = SHADOW_REACH_M;
+      cam.top = SHADOW_REACH_M;
+      cam.bottom = -SHADOW_REACH_M;
       cam.near = 1;
       cam.far = 80;
       this.sun.shadow.bias = -0.0004;
@@ -357,25 +397,17 @@ export class SpaceViewer {
 
     if (hdri) {
       // A real sky: lights the rooms, shows through the windows, and sets where the sun is.
-      new HDRLoader()
-        .setDataType(HalfFloatType)
-        .load(new URL(hdri.path, this.baseUrl).toString(), (texture) => {
-          // Arrived after the viewer was closed: nothing to light any more.
-          if (this.disposed) {
-            texture.dispose();
-            return;
-          }
-          texture.mapping = EquirectangularReflectionMapping;
-          this.scene.background = texture;
-          this.scene.backgroundIntensity = 0.9;
-          const pmrem = new PMREMGenerator(this.renderer);
-          this.scene.environment?.dispose();
-          this.scene.environment = pmrem.fromEquirectangular(texture).texture;
-          this.scene.environmentIntensity = 0.55;
-          pmrem.dispose();
-          const dir = brightestDirection(texture);
-          if (dir) this.sunDirection.copy(dir);
-        });
+      return new Promise((resolve) => {
+        new HDRLoader().setDataType(HalfFloatType).load(
+          new URL(hdri.path, this.baseUrl).toString(),
+          (texture) => {
+            this.useSky(texture);
+            resolve();
+          },
+          undefined,
+          () => resolve(), // plain light, then
+        );
+      });
     } else {
       const pmrem = new PMREMGenerator(this.renderer);
       const studio = new RoomEnvironment();
@@ -394,45 +426,26 @@ export class SpaceViewer {
       land.position.y = lowest - 0.14;
       land.name = 'surroundings';
       this.scene.add(land);
+      return Promise.resolve();
     }
   }
 
-  /**
-   * Ambient occlusion (soft contact shadows in corners and under furniture) on the high tier only:
-   * it draws the whole scene again each frame, which phones can't spare, and baked lighting
-   * already shades rooms' corners.
-   */
-  private setupPostprocessing() {
-    if (this.quality !== 'high') return;
-    const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
-    const composer = new EffectComposer(this.renderer, target);
-    composer.addPass(new RenderPass(this.scene, this.camera));
-    const gtao = new GTAOPass(this.scene, this.camera, 1, 1);
-    // At half resolution: soft shading doesn't need every pixel, and it costs a quarter as much.
-    const setSize = gtao.setSize.bind(gtao);
-    gtao.setSize = (width: number, height: number) =>
-      setSize(Math.max(1, Math.round(width / 2)), Math.max(1, Math.round(height / 2)));
-    gtao.output = GTAOPass.OUTPUT.Default;
-    gtao.blendIntensity = 0.85;
-    gtao.updateGtaoMaterial({
-      radius: 0.35,
-      distanceExponent: 1.5,
-      thickness: 1,
-      scale: 1,
-      samples: this.quality === 'high' ? 16 : 8,
-    });
-    gtao.updatePdMaterial({
-      lumaPhi: 10,
-      depthPhi: 2,
-      normalPhi: 3,
-      radius: 6,
-      rings: 2,
-      samples: 16,
-    });
-    composer.addPass(gtao);
-    composer.addPass(new OutputPass());
-    this.composer = composer;
-    this.gtao = gtao;
+  private useSky(texture: DataTexture) {
+    // Arrived after the viewer was closed: nothing to light any more.
+    if (this.disposed) {
+      texture.dispose();
+      return;
+    }
+    texture.mapping = EquirectangularReflectionMapping;
+    this.scene.background = texture;
+    this.scene.backgroundIntensity = 0.9;
+    const pmrem = new PMREMGenerator(this.renderer);
+    this.scene.environment?.dispose();
+    this.scene.environment = pmrem.fromEquirectangular(texture).texture;
+    this.scene.environmentIntensity = 0.55;
+    pmrem.dispose();
+    const dir = brightestDirection(texture);
+    if (dir) this.sunDirection.copy(dir);
   }
 
   /**
@@ -481,10 +494,23 @@ export class SpaceViewer {
     });
   }
 
+  /**
+   * Builds an object's shaders without holding up a frame. A shader is made for the lights and sky
+   * around it and for where it's drawn (straight to the screen, or into the high tier's own
+   * picture): anything else here would build one that's never used, and the right one only when the
+   * object is first seen.
+   */
+  private compile(object: Object3D): Promise<unknown> {
+    this.renderer.setRenderTarget(this.pipeline?.target ?? null);
+    const built = this.renderer.compileAsync(object, this.camera, this.scene).catch(() => {});
+    this.renderer.setRenderTarget(null);
+    return built;
+  }
+
   /** Turns ambient occlusion on or off (when frames are slow); true if that changed anything. */
   private setAmbientOcclusion(on: boolean): boolean {
-    if (!this.gtao || this.gtao.enabled === on) return false;
-    this.gtao.enabled = on;
+    if (!this.pipeline || this.pipeline.occlusion === on) return false;
+    this.pipeline.occlusion = on;
     return true;
   }
 
@@ -515,8 +541,7 @@ export class SpaceViewer {
     const h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h, false);
     this.fitDrawingBuffer(w, h);
-    this.composer?.setPixelRatio(this.renderer.getPixelRatio());
-    this.composer?.setSize(w, h);
+    this.pipeline?.resize(this.renderer);
     this.camera.aspect = w / h;
     // Portrait screens get a taller view so you still see the room, not just a slice of it.
     this.camera.fov = w < h ? 78 : 65;
@@ -561,8 +586,16 @@ export class SpaceViewer {
     const dtMs = now - this.last;
     this.last = now;
     if (this.paused) return;
-    this.frames.add(dtMs);
-    if (this.resolution?.frame(dtMs)) this.setResolutionScale(this.resolution.scale);
+    if (this.resized) {
+      this.resized = false;
+      this.resize();
+    }
+    // Frames while the place opens say nothing about how it runs: they're slow because it's
+    // loading, and drawing less for their sake would have you arrive in a blur.
+    if (now >= this.settledAt) {
+      this.frames.add(dtMs);
+      if (this.resolution?.frame(dtMs)) this.setResolutionScale(this.resolution.scale);
+    }
     const dt = dtMs / 1000;
 
     // Wait for the whole place (or as much as this device holds), so nothing loads as you walk.
@@ -572,10 +605,6 @@ export class SpaceViewer {
         this.lastProgress = progress;
         this.onProgress?.(progress);
       }
-      if (this.streamer.complete) {
-        this.ready = true;
-        this.onReady?.();
-      }
     }
 
     const look = this.input.takeLook();
@@ -584,7 +613,7 @@ export class SpaceViewer {
 
     if (this.landing && this.world.has(this.landing)) this.landing = null;
     if (this.ready && !this.landing && !this.approaching) {
-      const move = this.autoWalk() ?? {
+      const move = this.autoWalk(dt) ?? {
         x: this.input.move.x,
         z: this.input.move.z,
         run: this.input.run,
@@ -614,7 +643,7 @@ export class SpaceViewer {
     this.streamer.look(this.camera.position.x, this.camera.position.y, this.camera.position.z);
 
     this.avatars.update(dt);
-    this.doors.update(dt, [p, ...this.avatars.positions()]);
+    const doorsMoved = this.doors.update(dt, [p, ...this.avatars.positions()]);
     this.objects.update(dt);
     // Sound follows your ears: position, facing, and footsteps as you walk.
     const moved = Math.hypot(p.x - this.lastPos.x, p.z - this.lastPos.z);
@@ -628,14 +657,83 @@ export class SpaceViewer {
       jumped,
       this.room,
     );
-    // The sun's shadow area follows you, so shadows stay sharp wherever you walk.
-    this.sun.target.position.copy(this.player.position);
-    this.sun.position.copy(this.player.position).addScaledVector(this.sunDirection, 30);
+    this.followWithSun(doorsMoved);
     this.onFrame?.(dt);
+    if (this.ready || !this.room) {
+      this.draw();
+      this.tidyUp();
+    } else if (this.streamer.complete) {
+      // The first picture takes longest: it's drawn before anyone is shown in.
+      this.draw();
+      this.last = performance.now();
+      this.settledAt = this.last + SETTLE_MS;
+      this.ready = true;
+      void this.audio.loadRecordings();
+      this.onReady?.();
+    }
+    // (While the place opens nothing is drawn: it's behind the loading screen, and the device has
+    // better things to do.)
+  }
+
+  private draw() {
     // Count draw calls across every pass of a frame (the effect passes would reset them).
     this.renderer.info.reset();
-    if (this.composer) this.composer.render(dt);
+    if (this.pipeline) this.pipeline.render(this.renderer);
     else this.renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * The sun's shadow area follows you, so shadows stay sharp wherever you walk. It moves about a
+   * metre at a time, by whole dots of the shadow picture: following your every step would make the
+   * edges of shadows crawl. In between nothing in it changes, so it's drawn again only when it
+   * moves, a door does, or other rooms come on show.
+   */
+  private followWithSun(doorsMoved: boolean) {
+    const { sun, sunDirection: toSun } = this;
+    if (!sun.castShadow) {
+      sun.position.copy(toSun);
+      return;
+    }
+    const dot = (2 * SHADOW_REACH_M) / sun.shadow.mapSize.width;
+    const step = dot * Math.max(1, Math.round(1 / dot));
+    // The directions across the shadow picture (as three.js's `lookAt` lays it out).
+    const across = this.across.set(toSun.z, 0, -toSun.x);
+    if (across.lengthSq() < 1e-6) across.set(1, 0, 0);
+    across.normalize();
+    const up = this.upwards.crossVectors(toSun, across);
+    const p = this.player.position;
+    const at = [across, up, toSun].map((d) => Math.round(p.dot(d) / step));
+    const target = sun.target.position.set(0, 0, 0);
+    target.addScaledVector(across, (at[0] ?? 0) * step);
+    target.addScaledVector(up, (at[1] ?? 0) * step);
+    target.addScaledVector(toSun, (at[2] ?? 0) * step);
+    sun.position.copy(target).addScaledVector(toSun, 30);
+    const drawnFor = `${at.join()} ${toSun.x},${toSun.y} ${this.streamer.changes}`;
+    if (drawnFor === this.shadowsFor && !doorsMoved) return;
+    this.shadowsFor = drawnFor;
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  /**
+   * Pointing at a dense shape (a plant with a hundred thousand leaves) is slow until it has been
+   * sorted once, which takes a moment. Do that for what's around you while nothing else is going
+   * on, rather than when you first point at it.
+   */
+  private tidyUp() {
+    const key = `${this.room?.key} ${this.streamer.changes}`;
+    if (key !== this.choresFor) {
+      this.choresFor = key;
+      this.chores = this.objects.slowToPointAt(this.camera.position, POINTING_REACH_M);
+    }
+    if (this.chores.length === 0 || this.idle !== null) return;
+    const next = () => {
+      this.idle = null;
+      if (!this.paused && !this.disposed) this.chores.shift()?.();
+    };
+    this.idle =
+      typeof requestIdleCallback === 'function'
+        ? requestIdleCallback(next, { timeout: 2000 })
+        : window.setTimeout(next, 120); // Safari
   }
 
   // ---- Tap to walk -------------------------------------------------------------------------
@@ -656,7 +754,7 @@ export class SpaceViewer {
     return true;
   }
 
-  private autoWalk(): { x: number; z: number; run: boolean } | null {
+  private autoWalk(dt: number): { x: number; z: number; run: boolean } | null {
     if (!this.walkTarget) return null;
     const p = this.player.position;
     const dx = this.walkTarget.x - p.x;
@@ -670,7 +768,7 @@ export class SpaceViewer {
     const targetYaw = Math.atan2(-dx, -dz);
     let diff = targetYaw - this.player.yaw;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-    this.player.yaw += diff * Math.min(1, 0.15);
+    this.player.yaw += diff * (1 - Math.exp(-TURN_RATE * dt));
     return { x: 0, z: Math.abs(diff) < 1.2 ? Math.min(1, dist) : 0, run: false };
   }
 
@@ -790,7 +888,7 @@ export class SpaceViewer {
       pixelRatio: this.renderer.getPixelRatio(),
       resolutionScale: this.resolution?.scale ?? 1,
       quality: this.quality,
-      ambientOcclusion: !this.gtao ? 'none' : this.gtao.enabled ? 'on' : 'off',
+      ambientOcclusion: !this.pipeline ? 'none' : this.pipeline.occlusion ? 'on' : 'off',
       sunShadows: this.renderer.shadowMap.enabled,
     };
   }
@@ -859,7 +957,8 @@ export class SpaceViewer {
 
   /** Objects that hold creations shimmer gently, so people can tell. */
   setHighlighted(keys: Iterable<string>) {
-    this.objects.setHighlighted(keys);
+    // Rooms that arrive later are made with their glow; the ones here already get theirs now.
+    if (this.objects.setHighlighted(keys)) void this.compile(this.streamer.root);
   }
 
   /** The object under a point on screen (e.g. a click or tap), within reach. */
@@ -916,8 +1015,7 @@ export class SpaceViewer {
     const out = document.createElement('canvas');
     out.width = Math.max(1, Math.round(w * scale * k));
     out.height = Math.max(1, Math.round(h * scale * k));
-    if (this.composer) this.composer.render(0);
-    else this.renderer.render(this.scene, this.camera);
+    this.draw();
     out
       .getContext('2d')
       ?.drawImage(canvas, x * scale, y * scale, w * scale, h * scale, 0, 0, out.width, out.height);
@@ -929,7 +1027,7 @@ export class SpaceViewer {
     return this.objects.center(key);
   }
 
-  /** Stops rendering entirely (e.g. while a creation is open). */
+  /** Stops drawing entirely (e.g. while a creation is open). */
   pause() {
     this.paused = true;
     this.audio.pause();
@@ -950,13 +1048,14 @@ export class SpaceViewer {
     this.ktx2.dispose();
     this.avatars.dispose();
     this.audio.dispose();
+    this.uploader.dispose();
+    this.chores = [];
     const land = this.scene.getObjectByName('surroundings');
     if (land) disposeObject(land);
     this.scene.environment?.dispose();
     if (this.scene.background && 'dispose' in this.scene.background)
       this.scene.background.dispose();
-    this.gtao?.dispose();
-    this.composer?.dispose();
+    this.pipeline?.dispose();
     this.renderer.dispose();
     // Let go of the WebGL context now rather than whenever it's collected: browsers allow only a
     // few at once, and phones make a new viewer each time someone comes back from a creation.

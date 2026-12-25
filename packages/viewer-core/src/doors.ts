@@ -154,9 +154,10 @@ export class SwingingDoors {
     };
   }
 
-  /** Called every frame with where everyone is (feet positions). */
-  update(dt: number, people: Vector3[]) {
+  /** Called every frame with where everyone is (feet positions). True if a door moved. */
+  update(dt: number, people: Vector3[]): boolean {
     const now = performance.now();
+    let moved = false;
     for (const door of this.doors) {
       let nearest: Vector3 | null = null;
       let best = REACH;
@@ -188,8 +189,12 @@ export class SwingingDoors {
         if (wasOpen >= 0.02) this.onSound?.('close', door.center);
         door.openness = 0;
       }
+      if (want && door.openness > 0.999) door.openness = 1;
+      if (door.openness === wasOpen) continue;
+      moved = true;
       door.pivot.rotation.y = door.shut + door.way * OPEN_ANGLE * easeInOut(door.openness);
     }
+    return moved;
   }
 }
 
