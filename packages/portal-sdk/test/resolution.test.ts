@@ -54,6 +54,33 @@ describe('dynamic resolution', () => {
   });
 });
 
+describe('dynamic resolution on a screen slower than 60 Hz', () => {
+  /** A second of frames that miss every other refresh of a 56 Hz screen, then smooth ones. */
+  const slowThenSmooth = (smooth: (i: number) => number) => {
+    const g = new ResolutionGovernor();
+    let t = run(g, 35.7, 6);
+    const low = g.scale;
+    expect(low).toBeLessThan(1);
+    for (let i = 0; i < 3000; i++) {
+      t += smooth(i);
+      g.frame(smooth(i), t);
+    }
+    return { low, scale: g.scale };
+  };
+
+  it('goes back to full once frames keep pace with it (56 Hz, 50 Hz)', () => {
+    expect(slowThenSmooth((i) => 17.86 + (i % 3) * 0.3).scale).toBe(1);
+    expect(slowThenSmooth(() => 20).scale).toBe(1);
+  });
+
+  it('stays down while frames are uneven, or slower than any screen', () => {
+    const uneven = slowThenSmooth((i) => (i % 3 === 0 ? 21.5 : 15));
+    expect(uneven.scale).toBeLessThanOrEqual(uneven.low);
+    const slow = slowThenSmooth(() => 25);
+    expect(slow.scale).toBeLessThanOrEqual(slow.low);
+  });
+});
+
 describe('dynamic resolution when the processor holds frames up', () => {
   /** Feeds frames whose time depends on the scale: `fixed` ms of processor work plus pixels. */
   function runScaled(
@@ -139,6 +166,33 @@ describe('giving up something cheaper before pixels', () => {
     expect(g.scale).toBe(1);
     expect(effect).toBe(true);
     expect(t).toBeGreaterThan(shedAt);
+  });
+
+  it('tries less and less often to bring back an effect the device can’t afford', () => {
+    let effect = true;
+    const tries: number[] = [];
+    let t = 0;
+    const g = new ResolutionGovernor({
+      shed: () => {
+        if (!effect) return false;
+        effect = false;
+        return true;
+      },
+      restore: () => {
+        effect = true;
+        tries.push(t / 1000);
+        return true;
+      },
+    });
+    while (t < 20 * 60_000) {
+      const ms = effect ? 31 : 16.7;
+      t += ms;
+      g.frame(ms, t);
+    }
+    expect(g.scale).toBe(1); // it's never the pixels
+    const waits = tries.slice(1).map((at, i) => at - (tries[i] as number));
+    expect(waits.length).toBeLessThanOrEqual(5);
+    expect(waits.at(-1)).toBeGreaterThan(500);
   });
 
   it('gives up the effect even at the lowest scale, and only sheds what it can', () => {
