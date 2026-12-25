@@ -83,3 +83,4 @@ break.
 | 1 | 0.2.1 | No protocol change. `createStage` changes resolution before drawing a frame rather than after, so a step in dynamic resolution no longer wipes the frame just drawn (a black flash, often on phones). |
 | 1 | 0.2.2 | No protocol change. `createStage`'s dynamic resolution judges frames only from 5 s after the creation calls `ready()` (or 20 s after the stage is made, if it never does), so the slow frames of loading no longer start a visit blurry. `portal.readyAt` says when `ready()` was first called. |
 | 1 | 0.2.3 | No protocol change. `createStage` puts pixels back when drawing fewer didn't make frames faster (a phone in Low Power Mode, held to 30 frames a second; a creation waiting for its own scripts), instead of staying blurry. |
+| 1 | 0.2.4 | No protocol change. `createStage` gets its full resolution back on screens a little slower than 60 Hz (50 or 56 Hz, say), where it used to stay blurry after the first slow moment. |
