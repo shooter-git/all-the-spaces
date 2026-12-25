@@ -479,5 +479,38 @@ describe.skipIf(!adminUrl)('server flows', () => {
       await db.delete(schema.creationVersions).where(eq(schema.creationVersions.creationId, made));
       await db.delete(schema.creations).where(eq(schema.creations.id, made));
     });
+
+    // Last: it moves the clock days ahead, and access checks are kept by the clock.
+    it('keeps the same address for a day from the first play, and stops it a day later', async () => {
+      const HOUR = 3600_000;
+      const start = Date.now();
+      const at = (hours: number) => vi.setSystemTime(start + hours * HOUR);
+      const address = async (cookie: string) => (await open(creationId, cookie)).json().url;
+      const file = (url: string) =>
+        app.inject({ method: 'GET', url: playPath(url), headers: { host: PLAY_HOST } });
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        // Whatever an earlier test opened is over by now.
+        at(72);
+        const first = await address(memberCookie);
+        expect((await file(first)).headers['cache-control']).toBe(
+          'private, max-age=86400, immutable',
+        );
+        expect(await address(architectCookie)).not.toBe(first);
+        at(72 + 23.9);
+        expect(await address(memberCookie)).toBe(first);
+        at(72 + 24.1);
+        const second = await address(memberCookie);
+        expect(second).not.toBe(first);
+        // Someone still playing at the first address isn't cut off.
+        at(72 + 47.9);
+        expect((await file(first)).statusCode).toBe(200);
+        at(72 + 48.1);
+        expect((await file(first)).statusCode).toBe(404);
+        expect((await file(second)).statusCode).toBe(200);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });
