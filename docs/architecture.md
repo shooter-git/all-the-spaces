@@ -83,6 +83,25 @@ how smoothly things ran once a minute (anonymous, kept 90 days): the server uses
 kind of device at a quality that has run smoothly on it (`/api/perf/advice`), and shows Architects
 how their place and each creation run on phones, tablets and computers.
 
+## Opening quickly
+
+What stands between someone and a place is mostly the network, so the first requests go out together:
+
+- **The page asks early.** `index.html` preloads who's here and whether the server is set up;
+  `lib/pages.ts` starts on the code of the page the address opens, and on a place's manifest, before
+  React has decided what to show. Home does the same as someone reaches for Enter. Answers asked for
+  early are kept in memory only, and dropped on signing in or out (`lib/early.ts`).
+- **The service worker waits.** A first visit registers it once the place has opened (or after a
+  while), so filling its cache doesn't compete with the place's own files.
+- **Everything is compressed once.** The build writes Brotli copies beside the app's code, which
+  Caddy sends as they are. Models are compressed as they're sent (Caddy's `models` snippet).
+- **Files stream, and share a lookup.** A place's files go from storage to the browser without being
+  held in memory. They're asked for by the hundred, so who's asking and what they belong to is looked
+  up once a second (`recent.ts`). Any change made through the server forgets those lookups at once:
+  signing out or being taken out of a group counts for the very next file, and so does hiding a room.
+
+A place still loads whole before you're let in, so that nothing loads as you walk.
+
 ## The Studio
 
 Architects build creations in **workspaces**: the creation's source (starting from a blank starter,
