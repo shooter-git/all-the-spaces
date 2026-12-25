@@ -37,7 +37,7 @@ import {
 function Page({ back, title, children }: { back: ReactNode; title: string; children: ReactNode }) {
   return (
     <main className="ats-screen">
-      <div className="ats-container ats-stack studio-wide">
+      <div className="ats-container ats-stack ats-container--wide">
         <header className="ats-stack" style={{ gap: 6 }}>
           <div className="studio-actions-row">{back}</div>
           <h1>{title}</h1>
@@ -285,7 +285,11 @@ export function RequestPage() {
   if (!data)
     return (
       <Page back={back} title="Request">
-        {error ? <Notice tone="error">{error}</Notice> : <p className="ats-muted">Loading…</p>}
+        {error ? (
+          <Notice tone="error">{error}</Notice>
+        ) : (
+          <p className="ats-muted ats-late">Loading…</p>
+        )}
       </Page>
     );
   const r = data.request;

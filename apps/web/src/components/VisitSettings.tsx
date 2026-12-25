@@ -39,7 +39,7 @@ export function VisitSettings({ groupId }: { groupId: string }) {
   return (
     <Section title="Where people spend time">
       {error && <Notice tone="error">{error}</Notice>}
-      <label className="studio-check">
+      <label className="ats-check">
         <input
           type="checkbox"
           checked={on ?? false}
@@ -53,7 +53,7 @@ export function VisitSettings({ groupId }: { groupId: string }) {
               · saved
             </span>
           )}
-          <span className="ats-muted studio-small studio-check-hint">
+          <span className="ats-muted studio-small ats-check-hint">
             When and how long each person spends in each room and creation, and on what kind of
             device, which only Architects see (a place’s Studio → Time spent, and People); turning
             it off deletes everything recorded so far.

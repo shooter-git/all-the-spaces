@@ -1,3 +1,13 @@
+/* What stands in for Inter while it's on its way: Arial, sized as Inter is, so nothing moves. */
+@font-face {
+  font-family: "Inter until it loads";
+  src: local("Arial");
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0%;
+  size-adjust: 107.12%;
+}
+
 /* All the Spaces design tokens — washi paper, sumi ink, ai-iro indigo, stone and moss.
    Mobile-first; portrait and landscape. */
 :root {
@@ -8,7 +18,8 @@
   --ats-kinari: #efe8dc; /* unbleached silk */
   --ats-sakura: #e6c3c9;
 
-  --ats-font: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ats-font:
+    "Inter Variable", "Inter until it loads", system-ui, -apple-system, "Segoe UI", sans-serif;
   --ats-font-display: "Zen Kaku Gothic New", "Inter Variable", system-ui, sans-serif;
 
   --ats-radius-sm: 6px;
@@ -137,6 +148,17 @@ p {
   margin: 0;
 }
 
+/* A link in a sentence, a tick and a dot are indigo everywhere, never the browser's own blue. */
+a {
+  color: var(--ats-accent);
+  text-underline-offset: 0.18em;
+}
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"] {
+  accent-color: var(--ats-accent);
+}
+
 :focus-visible {
   outline: 2px solid var(--ats-accent);
   outline-offset: 2px;
@@ -226,6 +248,11 @@ p {
   .ats-container {
     max-width: 40rem;
   }
+}
+
+/* Pages with lists and forms side by side (after the landscape rule above: they stay wide there). */
+.ats-container--wide {
+  max-width: 900px;
 }
 
 /* ---------- Controls ---------- */
@@ -352,6 +379,27 @@ p {
   box-shadow: 0 0 0 5px var(--ats-accent-soft);
 }
 
+/* A tick or a dot beside what it means: a full finger tall, the box level with the first line. */
+.ats-check {
+  display: flex;
+  gap: var(--ats-space-3);
+  align-items: flex-start;
+  min-height: var(--ats-touch);
+  padding-block: calc((var(--ats-touch) - 1.55rem) / 2);
+  cursor: pointer;
+}
+.ats-check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+}
+/* What it means in more words, under it. */
+.ats-check-hint {
+  display: block;
+  margin-top: 2px;
+}
+
 .ats-choice-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
@@ -469,6 +517,16 @@ dialog.ats-sheet::backdrop {
   top: 0;
   right: 0;
   pointer-events: none;
+}
+
+/* Words for a wait, shown only once there's been one: most are over before anyone could read them. */
+.ats-late {
+  animation: ats-late 200ms ease-out 250ms both;
+}
+@keyframes ats-late {
+  from {
+    opacity: 0;
+  }
 }
 
 /* Read by screen readers, not shown. */
@@ -678,12 +736,25 @@ dialog.ats-sheet::backdrop {
   grid-area: below;
   margin-top: var(--ats-space-2);
 }
-/* On phones, two lines of text may wrap rather than cut off. */
+/* On phones, two lines of text may wrap rather than cut off, and what's under the title gets the
+   row's whole width once a row has more than a button or two beside it. */
 @media (max-width: 480px) {
   .ats-row-title,
   .ats-row-meta {
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+  .ats-row-item:has(.ats-row-actions select) {
+    grid-template-areas: "lead text actions" "lead meta meta" "below below below";
+  }
+  .ats-row-item:has(.ats-row-actions select) .ats-row-text {
+    display: contents;
+  }
+  .ats-row-item:has(.ats-row-actions select) .ats-row-title {
+    grid-area: text;
+  }
+  .ats-row-item:has(.ats-row-actions select) .ats-row-meta {
+    grid-area: meta;
   }
 }
 
@@ -710,6 +781,12 @@ dialog.ats-sheet::backdrop {
   grid-template-columns: minmax(7rem, max-content) 1fr;
   gap: var(--ats-space-2) var(--ats-space-5);
   margin: 0;
+}
+@media (max-width: 480px) {
+  .ats-facts {
+    grid-template-columns: minmax(6rem, max-content) 1fr;
+    column-gap: var(--ats-space-3);
+  }
 }
 .ats-facts > div {
   display: contents;

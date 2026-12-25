@@ -10,6 +10,10 @@ html.ats-still-page body {
   overflow: hidden;
   overscroll-behavior: none;
 }
+/* No paper grain over the 3D view: it would be laid over every frame, the whole screen of it. */
+html.ats-still-page body::before {
+  content: none;
+}
 .space-root {
   position: fixed;
   inset: 0;
@@ -223,9 +227,14 @@ html.ats-still-page body {
   transition: opacity 400ms ease;
   z-index: 2;
 }
+/* Gone, not only clear: a clear sheet over the whole view still costs something every frame. */
 .space-loading[data-done="true"] {
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
+  transition:
+    opacity 400ms ease,
+    visibility 0s linear 400ms;
 }
 .space-loading-progress {
   width: min(12rem, 60vw);
@@ -295,15 +304,21 @@ html.ats-still-page body {
   gap: var(--ats-space-3);
   min-height: var(--ats-touch);
 }
-.space-sound-row input[type="checkbox"] {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  accent-color: var(--ats-accent);
-}
 .space-sound-row input[type="range"] {
   flex: 1;
-  accent-color: var(--ats-accent);
+}
+/* The end of a sheet: what else there is to do, and the way out. */
+.space-sheet-end {
+  justify-content: space-between;
+  margin-top: var(--ats-space-2);
+}
+.space-sheet-end .ats-button--ghost {
+  margin-left: calc(-1 * var(--ats-space-4));
+}
+/* The room you're in, among the ones to go to. */
+.space-travel .ats-button[aria-current] {
+  border-color: var(--ats-accent);
+  background: var(--ats-accent-soft);
 }
 
 /* "Click to open …" when you point at something that holds a creation. */
@@ -402,6 +417,7 @@ html.ats-still-page body {
 
 /* The space's floating controls are light washi in either theme (they sit over the 3D view):
    whatever is inside them uses the light palette, so it stays readable in dark mode too. */
+.creation-menu,
 .space-chip,
 .space-icon-button,
 .space-glass-button,

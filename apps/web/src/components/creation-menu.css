@@ -1,6 +1,9 @@
 /* The app's one control over a creation, and over a space as you walk around it: a small pane of
    washi glass in the top-left corner. */
 .creation-menu {
+  /* Light glass in either theme, so what marks something new on it is the light theme's indigo. */
+  --ats-accent: #3f5b7c;
+  --ats-accent-text: #ffffff;
   position: fixed;
   /* Over the chat (its menu can reach down to where the chat sheet is on a phone). */
   z-index: 35;

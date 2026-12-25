@@ -123,7 +123,7 @@ function Password() {
           value={next}
           onChange={(e) => setNext(e.target.value)}
         />
-        <label className="studio-check">
+        <label className="ats-check">
           <input type="checkbox" checked={others} onChange={(e) => setOthers(e.target.checked)} />
           Sign out everywhere else
         </label>

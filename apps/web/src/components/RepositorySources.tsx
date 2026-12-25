@@ -65,7 +65,12 @@ export function RepositorySources() {
     setSaving(false);
   };
 
-  if (!drafts) return error ? <Notice tone="error">{error}</Notice> : <p>Loading…</p>;
+  if (!drafts)
+    return error ? (
+      <Notice tone="error">{error}</Notice>
+    ) : (
+      <p className="ats-muted ats-late">Loading…</p>
+    );
   const builtIn = drafts.find((d) => d.host.from === 'built-in');
   const files = drafts.filter((d) => d.host.from === 'file');
   return (
@@ -94,7 +99,7 @@ function BuiltIn({ draft, onChange }: { draft: Draft; onChange: (to: Partial<Dra
   const listId = useId();
   return (
     <div className="manage-source ats-stack">
-      <label className="studio-check">
+      <label className="ats-check">
         <input
           type="checkbox"
           checked={draft.on}
@@ -102,7 +107,7 @@ function BuiltIn({ draft, onChange }: { draft: Draft; onChange: (to: Partial<Dra
         />
         <span>
           Let creations come from GitHub
-          <span className="ats-muted studio-small studio-check-hint">
+          <span className="ats-muted studio-small ats-check-hint">
             Public repositories on github.com only, read without any password or token. Off until
             you switch it on.
           </span>
@@ -112,22 +117,22 @@ function BuiltIn({ draft, onChange }: { draft: Draft; onChange: (to: Partial<Dra
         <>
           <fieldset className="manage-source-choice">
             <legend>Which repositories</legend>
-            <label>
+            <label className="ats-check">
               <input
                 type="radio"
                 name={`${listId}-which`}
                 checked={!draft.any}
                 onChange={() => onChange({ any: false })}
-              />{' '}
+              />
               Only the ones I list
             </label>
-            <label>
+            <label className="ats-check">
               <input
                 type="radio"
                 name={`${listId}-which`}
                 checked={draft.any}
                 onChange={() => onChange({ any: true })}
-              />{' '}
+              />
               Any public repository
             </label>
           </fieldset>

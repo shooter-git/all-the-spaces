@@ -76,7 +76,7 @@ export function RoomPrivacy() {
 
   return (
     <main className="ats-screen">
-      <div className="ats-container ats-stack studio-wide">
+      <div className="ats-container ats-stack ats-container--wide">
         <header className="ats-stack" style={{ gap: 6 }}>
           <div>
             <BackLink to="/" label="Your spaces" />
@@ -84,13 +84,13 @@ export function RoomPrivacy() {
           <h1>Who can see each room</h1>
           <p className="ats-muted">
             People only see the rooms shared with them. Doors to other rooms stay closed, and
-            nothing about those rooms — not even their names — reaches their devices. Changes apply
-            straight away.
+            nothing about those rooms — not even their names — reaches their devices. Once a room is
+            shared, you choose who can ask for things in it. Changes apply straight away.
           </p>
         </header>
 
         {error && <Notice tone="error">{error}</Notice>}
-        {!rooms && !error && <p className="ats-muted">Loading…</p>}
+        {!rooms && !error && <p className="ats-muted ats-late">Loading…</p>}
 
         {floors.map((floor) => (
           <Section key={floor} title={floors.length > 1 ? floor : 'Rooms'}>
@@ -121,7 +121,7 @@ export function RoomPrivacy() {
                       options={OPTIONS}
                       onChange={(v) => save(room, { visibility: v })}
                     />
-                    {room.visibility !== 'hidden' ? (
+                    {room.visibility !== 'hidden' && (
                       <select
                         className="ats-input privacy-asks"
                         aria-label={`Who can ask for things in ${room.name}`}
@@ -134,8 +134,6 @@ export function RoomPrivacy() {
                         <option value="owner">Only its owner asks</option>
                         <option value="architects">Only Architects ask</option>
                       </select>
-                    ) : (
-                      <span className="privacy-asks privacy-asks--none">Only Architects ask</span>
                     )}
                     {room.visibility === 'limited' && (
                       <div className="privacy-more">

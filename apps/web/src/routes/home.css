@@ -74,7 +74,33 @@
 .space-card[data-status="failed"] .space-card-plate {
   --tint: var(--ats-subtle);
 }
-/* The drawing fits the plate; it never sets its size. */
+/* The way in, for a finger or a mouse: it answers to both. */
+a.space-card-plate {
+  transition: background-color 160ms ease;
+}
+@media (hover: hover) {
+  a.space-card-plate:hover {
+    background: color-mix(in srgb, var(--tint) var(--home-plate-reached, 100%), var(--ats-surface));
+  }
+}
+/* On its way: a blank sheet, where the card will be. */
+/* As tall as a member's card, or an Architect's with its row of links. */
+.space-card--coming .space-card-body {
+  min-height: 9.25rem;
+}
+.space-card--coming[data-links="true"] .space-card-body {
+  min-height: 12.2rem;
+}
+.space-card--coming .space-card-body span {
+  width: 55%;
+  height: 0.9rem;
+  border-radius: 3px;
+  background: var(--ats-subtle);
+}
+.space-card--coming .space-card-body span + span {
+  width: 35%;
+  height: 0.7rem;
+}
 /* A place being set up: where it's up to, in words, on its plate. */
 .space-card-stage {
   display: flex;
@@ -85,6 +111,7 @@
   text-align: center;
   font-weight: 500;
 }
+/* The drawing fits the plate; it never sets its size. */
 .space-card-plate > svg {
   position: absolute;
   inset: var(--ats-space-4);
@@ -125,8 +152,9 @@
   font-size: 1.02rem;
   overflow-wrap: anywhere;
 }
+/* No taller than the name it sits beside. */
 .space-card-remove {
-  margin: -8px -8px 0 0;
+  margin: -8px -8px -10px 0;
 }
 /* Studio, creations and privacy: quiet links under the main action. */
 .space-card-links {
@@ -260,11 +288,13 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --home-plate-strength: 10%;
+    --home-plate-reached: 18%;
     --home-outdoor: 0.15;
   }
 }
 :root[data-theme="dark"] {
   --home-plate-strength: 10%;
+  --home-plate-reached: 18%;
   --home-outdoor: 0.15;
 }
 

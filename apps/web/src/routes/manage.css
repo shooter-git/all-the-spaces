@@ -33,13 +33,19 @@
   color: var(--ats-accent);
 }
 
-/* Phones: every section in view, wrapping onto a second line rather than hiding off-screen. */
+/* Phones: every section in view at once, three across, in one quiet frame (as .ats-segmented). */
 .manage-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ats-space-1);
-  padding-bottom: var(--ats-space-3);
-  border-bottom: 1px solid var(--ats-line);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--ats-line);
+  border-radius: var(--ats-radius);
+  background: var(--ats-surface);
+}
+/* Members only have their own account here: nothing to choose between. */
+.manage-nav[data-single="true"] {
+  display: none;
 }
 .manage-nav-heading {
   display: none;
@@ -49,13 +55,23 @@
   display: inline-flex;
   align-items: center;
   gap: var(--ats-space-2);
-  min-height: 40px;
-  padding: 0 var(--ats-space-3);
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 var(--ats-space-1);
   border-radius: var(--ats-radius-sm);
   color: var(--ats-text-muted);
-  font-size: 0.92rem;
+  font-size: 0.88rem;
+  font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
+}
+.manage-nav .ats-icon {
+  display: none;
+}
+@media (pointer: coarse) {
+  .manage-nav a {
+    min-height: var(--ats-touch);
+  }
 }
 .manage-nav a:hover {
   background: var(--ats-subtle);
@@ -64,7 +80,6 @@
 .manage-nav a[aria-current="page"] {
   background: var(--ats-accent-soft);
   color: var(--ats-text);
-  font-weight: 500;
 }
 .manage-page {
   min-width: 0;
@@ -87,9 +102,19 @@
   max-width: 8rem;
 }
 
+/* Room for them all in one row, with their icons. */
 @media (min-width: 640px) {
   .manage {
     max-width: 46rem;
+  }
+  .manage-nav {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+  }
+}
+@media (min-width: 760px) {
+  .manage-nav .ats-icon {
+    display: block;
   }
 }
 @media (min-width: 900px) {
@@ -105,10 +130,24 @@
   .manage-nav {
     position: sticky;
     top: var(--ats-space-5);
-    flex-direction: column;
-    flex-wrap: nowrap;
+    grid-auto-flow: row;
+    gap: var(--ats-space-1);
     padding: 0;
-    border-bottom: none;
+    border: 0;
+    background: none;
+  }
+  .manage-nav[data-single="true"] {
+    display: grid;
+  }
+  .manage-nav a {
+    justify-content: flex-start;
+    min-height: 40px;
+    padding: 0 var(--ats-space-3);
+    font-size: 0.92rem;
+    font-weight: 400;
+  }
+  .manage-nav a[aria-current="page"] {
+    font-weight: 500;
   }
   .manage-nav-heading {
     display: block;
@@ -173,8 +212,9 @@
 }
 .activity-entry time {
   flex: none;
-  min-width: 4.75rem;
+  min-width: 4.25rem;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
   color: var(--ats-text-muted);
   font-size: 0.85rem;
   padding-top: 1px;
@@ -207,6 +247,7 @@
 .home-links strong {
   font-weight: 500;
   flex: 1;
+  white-space: nowrap;
 }
 .home-links a:hover strong {
   color: var(--ats-accent);
@@ -268,18 +309,11 @@
   border: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--ats-space-2);
 }
 .manage-source-choice legend {
   padding: 0;
   margin-bottom: var(--ats-space-1);
   font-weight: 500;
-}
-.manage-source-choice label {
-  display: flex;
-  align-items: center;
-  gap: var(--ats-space-2);
-  min-height: var(--ats-touch);
 }
 .manage-source-list {
   min-height: 88px;

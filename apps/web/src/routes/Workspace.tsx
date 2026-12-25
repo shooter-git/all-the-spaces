@@ -174,7 +174,11 @@ export function Workspace({ me }: { me: Me }) {
     return (
       <main className="ats-screen">
         <div className="ats-container">
-          {error ? <Notice tone="error">{error}</Notice> : <p className="ats-muted">Loading…</p>}
+          {error ? (
+            <Notice tone="error">{error}</Notice>
+          ) : (
+            <p className="ats-muted ats-late">Loading…</p>
+          )}
         </div>
       </main>
     );

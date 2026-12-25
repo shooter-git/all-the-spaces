@@ -19,3 +19,35 @@ export function useModal() {
   }, []);
   return ref;
 }
+
+/**
+ * Closes a modal dialog on a tap beside it: one that starts and ends there, so a slider dragged
+ * past the edge doesn't count. (`closedby="any"` does this, but not in Safari.) Undone by what's
+ * returned.
+ */
+export function closesOutside(dialog: HTMLDialogElement): () => void {
+  const outside = (e: MouseEvent) => {
+    const box = dialog.getBoundingClientRect();
+    return (
+      e.target === dialog &&
+      (e.clientX < box.left ||
+        e.clientX > box.right ||
+        e.clientY < box.top ||
+        e.clientY > box.bottom)
+    );
+  };
+  let pressed = false;
+  const down = (e: PointerEvent) => {
+    pressed = outside(e);
+  };
+  const click = (e: MouseEvent) => {
+    if (pressed && outside(e)) dialog.close();
+    pressed = false;
+  };
+  dialog.addEventListener('pointerdown', down);
+  dialog.addEventListener('click', click);
+  return () => {
+    dialog.removeEventListener('pointerdown', down);
+    dialog.removeEventListener('click', click);
+  };
+}

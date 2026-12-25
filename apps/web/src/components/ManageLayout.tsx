@@ -22,7 +22,7 @@ const GROUP: { key: ManageSection; to: string; label: string; icon: IconName }[]
 
 /**
  * Running the group (for its Architects) and your own account: one place, with the sections
- * beside the page on wide screens and in a row above it on phones.
+ * beside the page on wide screens and in a small grid above it on phones.
  */
 export function ManageLayout({
   me,
@@ -53,7 +53,7 @@ export function ManageLayout({
           </Link>
         </header>
         <div className="manage-grid">
-          <nav className="manage-nav" aria-label="Manage">
+          <nav className="manage-nav" aria-label="Manage" data-single={!isArchitect}>
             {isArchitect && (
               <>
                 <span className="manage-nav-heading">Your group</span>

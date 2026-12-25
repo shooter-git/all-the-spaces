@@ -130,6 +130,17 @@ export function Join({ me, onJoined }: { me: Me | null; onJoined: () => Promise<
                 !error && <p className="ats-muted">Checking your invite…</p>
               )}
               {error && <Notice tone="error">{error}</Notice>}
+              {/* A link that can't be used isn't the end: they may already belong here. */}
+              {error && !invite && (
+                <>
+                  <p className="ats-muted" style={{ margin: 0 }}>
+                    Whoever invited you can make a new link in a moment, under People.
+                  </p>
+                  <Button block onClick={() => navigate(me?.user ? '/' : '/sign-in')}>
+                    {me?.user ? 'Go to your spaces' : 'I already have an account'}
+                  </Button>
+                </>
+              )}
             </div>
           </Card>
         </div>
