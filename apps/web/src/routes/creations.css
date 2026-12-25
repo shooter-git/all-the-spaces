@@ -88,9 +88,9 @@
   .studio-creation-head .studio-grow {
     flex: 1 1 calc(100% - 96px - var(--ats-space-3));
   }
-  /* Under the title, starting where it does. */
+  /* Under the title, starting where it does (and giving up the width of that margin). */
   .studio-creation-head .studio-icon-actions {
-    flex: 1 0 100%;
+    flex: 1 1 100%;
     margin: calc(-1 * var(--ats-space-2)) 0 calc(-1 * var(--ats-space-2))
       calc(96px + var(--ats-space-3) - 10px);
   }
