@@ -2,7 +2,9 @@ import {
   BackSide,
   Box3,
   Color,
+  InstancedMesh,
   type Material,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   type Object3D,
@@ -14,6 +16,7 @@ import {
   Vector3,
 } from 'three';
 import { acceleratedRaycast, MeshBVH } from 'three-mesh-bvh';
+import { drawApart, isDrawingOnly, JOINED_LAYER } from './join.ts';
 
 /** How far away you can reach an object from (metres). */
 const REACH = 4.5;
@@ -62,25 +65,24 @@ const HALO_LAYERS = 6;
  * overlap (close to the object) the glow is strongest, and it thins out layer by layer, so it
  * reads as light around the object rather than an outline. Pushing from the middle (rather than
  * along each face) moves every copy of a corner together, so boxes get an unbroken glow too.
+ * All the layers are drawn at once (they're one colour, so it doesn't matter which comes first).
  */
-function haloFor(mesh: Mesh, uniforms: HaloUniforms): Mesh[] {
+function haloFor(mesh: Mesh, uniforms: HaloUniforms): Mesh {
   const geometry = mesh.geometry;
   geometry.computeBoundingSphere();
   const center = geometry.boundingSphere?.center.clone() ?? new Vector3();
-  return Array.from({ length: HALO_LAYERS }, (_, i) => {
-    const material = new ShaderMaterial({
-      uniforms: {
-        ...uniforms,
-        haloColor: { value: GLOW },
-        haloCenter: { value: center },
-        haloReach: { value: (i + 1) / HALO_LAYERS },
-      },
-      vertexShader: `
+  const material = new ShaderMaterial({
+    uniforms: {
+      ...uniforms,
+      haloColor: { value: GLOW },
+      haloCenter: { value: center },
+    },
+    vertexShader: `
         uniform float haloWidth;
-        uniform float haloReach;
         uniform vec3 haloCenter;
         varying float vFacing;
         void main() {
+          float haloReach = float(gl_InstanceID + 1) / ${HALO_LAYERS}.0;
           vec3 away = position - haloCenter;
           vec3 dir = normalize(length(away) > 1e-5 ? mat3(modelViewMatrix) * away : normalMatrix * normal);
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
@@ -88,7 +90,7 @@ function haloFor(mesh: Mesh, uniforms: HaloUniforms): Mesh[] {
           vFacing = abs(dot(dir, normalize(-mv.xyz)));
           gl_Position = projectionMatrix * mv;
         }`,
-      fragmentShader: `
+    fragmentShader: `
         uniform vec3 haloColor;
         uniform float haloStrength;
         varying float vFacing;
@@ -98,21 +100,21 @@ function haloFor(mesh: Mesh, uniforms: HaloUniforms): Mesh[] {
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
-      side: BackSide,
-      transparent: true,
-      depthWrite: false,
-    });
-    const halo = new Mesh(geometry, material);
-    halo.name = 'halo';
-    halo.userData.halo = true;
-    halo.castShadow = false;
-    halo.receiveShadow = false;
-    // Outer layers first, so the inner ones lay over them.
-    halo.renderOrder = 1 + HALO_LAYERS - i;
-    // Not something you can point at: the object itself is.
-    halo.raycast = () => {};
-    return halo;
+    side: BackSide,
+    transparent: true,
+    depthWrite: false,
   });
+  const halo = new InstancedMesh(geometry, material, HALO_LAYERS);
+  const still = new Matrix4();
+  for (let i = 0; i < HALO_LAYERS; i++) halo.setMatrixAt(i, still);
+  halo.name = 'halo';
+  halo.userData.halo = true;
+  halo.castShadow = false;
+  halo.receiveShadow = false;
+  halo.renderOrder = 1; // after glass
+  // Not something you can point at: the object itself is.
+  halo.raycast = () => {};
+  return halo;
 }
 
 /**
@@ -136,6 +138,7 @@ export class RoomObjects {
     private readonly reducedMotion: boolean,
   ) {
     this.raycaster.far = REACH;
+    this.raycaster.layers.enable(JOINED_LAYER);
   }
 
   /** Which objects glow (the ones holding creations). True if that changed anything. */
@@ -160,6 +163,7 @@ export class RoomObjects {
     for (const h of halos) {
       h.removeFromParent();
       (h.material as Material).dispose();
+      (h as InstancedMesh).dispose();
     }
     this.collect();
     return true;
@@ -182,9 +186,10 @@ export class RoomObjects {
       if (!key || !this.highlighted.has(key)) return;
       const meshes: Mesh[] = [];
       o.traverse((m) => {
-        if (m instanceof Mesh && !m.userData.halo) meshes.push(m);
+        if (m instanceof Mesh && !isDrawingOnly(m)) meshes.push(m);
       });
       for (const m of meshes) {
+        drawApart(m); // it's about to look different from the things it's drawn with
         // Its own copy of each material, so identical objects elsewhere don't shimmer too.
         const materials = (Array.isArray(m.material) ? m.material : [m.material]).map(
           (mat: Material) => {
@@ -202,11 +207,11 @@ export class RoomObjects {
         );
         m.material = Array.isArray(m.material) ? materials : (materials[0] as Material);
         if (!m.children.some((c) => c.userData.halo)) {
-          const halos = haloFor(m, this.halo);
-          m.add(...halos);
+          const halo = haloFor(m, this.halo);
+          m.add(halo);
           // Rooms don't work out where their things are every frame (see `freeze`): place the
-          // halos once, on the mesh they glow around.
-          for (const h of halos) settle(h);
+          // halo once, on the mesh it glows around.
+          settle(halo);
         }
       }
     });
@@ -240,7 +245,7 @@ export class RoomObjects {
     const out: Mesh[] = [];
     const visit = (o: Object3D) => {
       if (!o.visible) return;
-      if (o instanceof Mesh && !o.userData.halo) {
+      if (o instanceof Mesh && !isDrawingOnly(o)) {
         if (worldSphere(o).distanceToPoint(origin) <= far) {
           accelerate(o);
           out.push(o);
@@ -265,7 +270,8 @@ export class RoomObjects {
     for (const room of this.root.children) {
       if (!room.visible || worldBox(room).distanceToPoint(point) > far) continue;
       room.traverseVisible((o) => {
-        if (!(o instanceof Mesh) || o.userData.halo || o.geometry.boundsTree || !isDense(o)) return;
+        if (!(o instanceof Mesh) || isDrawingOnly(o) || o.geometry.boundsTree || !isDense(o))
+          return;
         const distance = worldSphere(o).distanceToPoint(point);
         if (distance <= far) out.push({ distance, build: () => accelerate(o) });
       });

@@ -38,6 +38,7 @@ import { type AudioOut, SpaceAudio } from './audio.ts';
 import { AvatarLayer } from './avatars.ts';
 import { closedDoors, SwingingDoors } from './doors.ts';
 import { InputState } from './input.ts';
+import { drawnIn, joinAlike } from './join.ts';
 import { ktx2Loader } from './ktx2.ts';
 import { RoomObjects } from './objects.ts';
 import { FrameStats } from './perf.ts';
@@ -252,8 +253,9 @@ export class SpaceViewer {
     });
     this.fullPixelRatio = Math.min(window.devicePixelRatio, quality === 'low' ? 1.5 : 2);
     this.renderer.setPixelRatio(this.fullPixelRatio);
-    // When frames are slow, ambient occlusion goes before any pixels do, and pixels go only while fewer of them make frames faster: a frame held up by
-    // the processor (too many things to draw) only gets blurrier with fewer pixels.
+    // When frames are slow, ambient occlusion goes before any pixels do, and pixels go only while
+    // fewer of them make frames faster: a frame held up by the processor (too many things to draw)
+    // only gets blurrier with fewer pixels.
     this.resolution =
       options.dynamicResolution === false
         ? null
@@ -317,11 +319,12 @@ export class SpaceViewer {
       sharpen(object, this.anisotropy);
       this.objects.prepare(object);
       await this.applyLightmap(key, object);
+      joinAlike(object);
       // Build the room's shaders and send its shapes and textures to the graphics card now, while
       // the place is opening, so walking into it later doesn't stall a frame.
       await this.skyReady;
       if (this.disposed) return;
-      await this.compile(object);
+      await this.compile(drawnIn(object));
       if (this.disposed) return;
       object.traverse((o) => {
         if (!(o instanceof Mesh)) return;

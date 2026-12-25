@@ -145,7 +145,16 @@ stalls: every file it needs is fetched (nearest rooms first), and each room's sh
 its shapes and textures sent to the graphics card before the room is added. Shaders are built for
 the light and the picture they'll really be drawn with (`SpaceViewer.compile`), so nothing is built
 twice. Nothing is drawn until the place is complete, and only frames after that count for dynamic
-resolution. On the high tier `ScenePipeline` draws the scene once and works contact shadows out from
+resolution.
+
+**What looks alike in a room is drawn at once** (`joinAlike`). Each shape drawn is an order to the
+graphics card, and on many computers giving the orders takes longer than drawing: a furnished place
+has over a thousand plain pieces in view that differ only in colour and shine. As a room arrives,
+those are written on the shape and the pieces become one, for every few metres of the room. The
+pieces stay, unseen, so things can still be pointed at, and one that starts to glow is drawn by
+itself again. Glass, shapes with their own shader and very detailed ones are left alone.
+
+On the high tier `ScenePipeline` draws the scene once and works contact shadows out from
 its depth; the sun's shadows are drawn again only when something in them changed. To check a change
 here, count what still reaches the graphics card after `onReady` (`bufferData`, `linkProgram`):
 it should be nothing.

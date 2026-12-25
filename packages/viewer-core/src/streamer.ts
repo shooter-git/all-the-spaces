@@ -3,6 +3,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   Group,
+  InstancedMesh,
   type Material,
   Mesh,
   type Object3D,
@@ -456,8 +457,12 @@ export function freeze(root: Object3D) {
 function smallThings(root: Object3D): Object3D[] {
   const out: Object3D[] = [];
   root.traverse((o) => {
-    if (!(o instanceof Mesh) || (o as { isInstancedMesh?: boolean }).isInstancedMesh) return;
+    if (!(o instanceof Mesh) || o instanceof InstancedMesh) return;
     if (o.userData.halo) return;
+    if (o.userData.joined) {
+      if (o.userData.small) out.push(o);
+      return;
+    }
     const geometry = o.geometry as BufferGeometry;
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
     const radius = (geometry.boundingSphere?.radius ?? 0) * o.matrixWorld.getMaxScaleOnAxis();
@@ -478,6 +483,7 @@ export function disposeObject(root: Object3D) {
   root.traverse((o) => {
     if (!(o instanceof Mesh)) return;
     o.geometry.dispose();
+    if (o instanceof InstancedMesh) o.dispose();
     const materials: Material[] = Array.isArray(o.material) ? o.material : [o.material];
     for (const m of materials) {
       for (const value of Object.values(m))
