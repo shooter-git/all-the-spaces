@@ -1,6 +1,7 @@
 import { Button, Card, Field, Icon, Notice } from '@ats/ui';
 import { type FormEvent, useState } from 'react';
 import { BrandHeader } from '../components/Brand.tsx';
+import { UpdateBanner } from '../components/UpdateBanner.tsx';
 import { authClient } from '../lib/auth-client.ts';
 
 const UNREACHABLE = "Couldn't reach the server. Check you're online and try again.";
@@ -50,6 +51,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
       <div className="ats-center">
         <div className="ats-container ats-stack">
           <BrandHeader />
+          <UpdateBanner />
           <Card page>
             <form className="ats-stack" onSubmit={submit}>
               <h1>Sign in</h1>
