@@ -60,7 +60,8 @@ const seen = () => {
 
 /**
  * For an iPhone or iPad app added while the status bar was solid. iOS settles that when the app is
- * added, so creations can only fill the screen in one that's added again. Told once.
+ * added, so creations can only fill the screen in one that's added again. Told once. Safari may
+ * still open the copy of the app it kept before that: added from there, the bar is solid again.
  */
 function AddAgainCard({ name }: { name: string }) {
   const solidBar = useSolidBar();
@@ -99,7 +100,8 @@ function AddAgainCard({ name }: { name: string }) {
           </p>
           <ol style={{ margin: 0, paddingLeft: '1.25rem', lineHeight: 1.8 }}>
             <li>
-              Open <strong>{window.location.host}</strong> in Safari.
+              Open <strong>{window.location.host}</strong> in Safari. If it says a new version is
+              ready, tap <strong>Refresh</strong> first.
             </li>
             <li>
               On your home screen, hold this app's icon, then tap <strong>Remove App</strong> and{' '}

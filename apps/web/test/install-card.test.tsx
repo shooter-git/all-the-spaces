@@ -36,6 +36,10 @@ describe('an iPhone app added while its status bar was solid', () => {
     expect(container.textContent).toContain('Creations can fill your whole screen');
     act(() => button('Show me how')?.click());
     expect(container.querySelector('dialog')?.hasAttribute('open')).toBe(true);
+    // Safari may still have the app from before kept, with the solid bar.
+    expect(container.querySelector('dialog')?.textContent).toMatch(
+      /new version is ready, tap Refresh/,
+    );
     act(() => button("Don't show this again")?.click());
     expect(container.textContent).toBe('');
     act(() => root.unmount());
