@@ -1,7 +1,7 @@
 import { REMOVED_FROM_GROUP } from '@ats/shared/topics';
 import type { SpaceViewer } from '@ats/viewer-core';
 import { Client, CloseCode, getStateCallbacks, type Room } from '@colyseus/sdk';
-import { api } from './api.ts';
+import { ApiError, api } from './api.ts';
 import { deviceKind } from './device.ts';
 
 export interface OnlinePerson {
@@ -43,6 +43,8 @@ export interface Presence {
   whereIs: (userId: string) => { x: number; y: number; z: number } | null;
 }
 
+const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
+
 /** Waits between attempts to get back in after a drop: 1 s, 2 s, 4 s … up to 30 s. */
 const rejoinDelay = (attempt: number) => Math.min(30_000, 1000 * 2 ** attempt);
 
@@ -59,6 +61,8 @@ export async function joinPresence(
   onSpaceChanged: () => void = () => {},
   /** They were taken out of the group. */
   onRemoved: () => void = () => {},
+  /** They've left before getting in. */
+  gone?: AbortSignal,
 ): Promise<Presence> {
   /** The connection now (none while getting back in). */
   let room: Room | null = null;
@@ -196,7 +200,22 @@ export async function joinPresence(
     });
   };
 
-  const voice = await connect();
+  /** The first time in, tried again as after a drop (the service restarting, a poor connection). */
+  const arrive = async () => {
+    for (;;) {
+      try {
+        return await connect();
+      } catch (err) {
+        // Told no (signed out, not theirs to walk in): asking again won't help.
+        const refused = err instanceof ApiError && err.status >= 400 && err.status < 500;
+        if ((refused && err.status !== 429) || gone?.aborted) throw err;
+        onStatus('reconnecting');
+        await wait(rejoinDelay(attempt++));
+        if (gone?.aborted) throw err;
+      }
+    }
+  };
+  const voice = await arrive();
 
   // Back online, or back to this tab after the phone slept: try straight away.
   const wake = () => {

@@ -455,19 +455,28 @@ export function SpaceView({ me }: { me: Me }) {
     const viewer = viewerRef.current;
     if (!ready || !viewer || !spaceId || reviewing) return;
     let joined: Presence | null = null;
-    let cancelled = false;
-    joinPresence(spaceId, viewer, setPeople, setLive, loadManifest, removedFromGroup).then(
+    const gone = new AbortController();
+    const status = (s: Parameters<typeof setLive>[0]) => gone.signal.aborted || setLive(s);
+    joinPresence(
+      spaceId,
+      viewer,
+      setPeople,
+      status,
+      loadManifest,
+      removedFromGroup,
+      gone.signal,
+    ).then(
       (p) => {
-        if (cancelled) p.leave();
+        if (gone.signal.aborted) p.leave();
         else {
           joined = p;
           setPresence(p);
         }
       },
-      () => setLive('offline'),
+      () => status('offline'),
     );
     return () => {
-      cancelled = true;
+      gone.abort();
       joined?.leave();
       setPresence(null);
     };
