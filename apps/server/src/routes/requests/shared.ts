@@ -5,10 +5,10 @@ import { z } from 'zod';
 import { isArchitect } from '../../access.ts';
 import { OPEN, STATUS_WORDS } from '../../commissions.ts';
 import type { AppContext } from '../../context.ts';
-import { manifestOf } from '../../manifests.ts';
+import { manifestById } from '../../manifests.ts';
 import { membershipsFor } from '../../session.ts';
 
-const { commissions, spaces, spaceVersions } = schema;
+const { commissions, spaces } = schema;
 
 type Commission = typeof commissions.$inferSelect;
 
@@ -22,17 +22,12 @@ export function requestShared(ctx: AppContext) {
   /** The space (live version) and this person's place in its group. */
   const spaceFor = async (userId: string, spaceId: string) => {
     if (!z.uuid().safeParse(spaceId).success) return null;
-    const [row] = await db
-      .select({ space: spaces, version: spaceVersions })
-      .from(spaces)
-      .innerJoin(spaceVersions, eq(spaceVersions.id, spaces.currentVersionId))
-      .where(eq(spaces.id, spaceId));
-    if (row?.space.status !== 'ready') return null;
-    const role = (await membershipsFor(db, userId)).find(
-      (m) => m.groupId === row.space.groupId,
-    )?.role;
+    const [row] = await db.select().from(spaces).where(eq(spaces.id, spaceId));
+    if (row?.status !== 'ready' || !row.currentVersionId) return null;
+    const role = (await membershipsFor(db, userId)).find((m) => m.groupId === row.groupId)?.role;
     if (!role) return null;
-    return { ...row, isArchitect: role === 'architect', manifest: manifestOf(row.version) };
+    const manifest = await manifestById(db, row.currentVersionId);
+    return manifest && { space: row, isArchitect: role === 'architect', manifest };
   };
 
   /** A request this person may see: their own, or any in a group they're an Architect of. */

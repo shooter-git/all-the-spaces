@@ -1,10 +1,10 @@
 import { type Db, schema } from '@ats/db';
 import { canSeeRoom } from '@ats/shared';
 import { and, eq } from 'drizzle-orm';
-import { manifestOf } from '../manifests.ts';
+import { manifestById } from '../manifests.ts';
 import { spaceAccess } from '../privacy.ts';
 
-const { creations, creationVersions, spaces, spaceVersions, memberships } = schema;
+const { creations, creationVersions, spaces, memberships } = schema;
 
 export interface CreationAccess {
   creation: typeof creations.$inferSelect;
@@ -26,13 +26,16 @@ export async function creationAccess(
   creationId: string,
 ): Promise<CreationAccess | null> {
   const [row] = await db
-    .select({ creation: creations, version: creationVersions, space: spaceVersions })
+    .select({
+      creation: creations,
+      version: creationVersions,
+      spaceVersionId: spaces.currentVersionId,
+    })
     .from(creations)
     .leftJoin(creationVersions, eq(creationVersions.id, creations.currentVersionId))
     .innerJoin(spaces, eq(spaces.id, creations.spaceId))
-    .innerJoin(spaceVersions, eq(spaceVersions.id, spaces.currentVersionId))
     .where(eq(creations.id, creationId));
-  if (!row) return null;
+  if (!row?.spaceVersionId) return null;
   const [membership] = await db
     .select({ role: memberships.role })
     .from(memberships)
@@ -42,7 +45,8 @@ export async function creationAccess(
   if (!membership) return null;
   const isArchitect = membership.role === 'architect';
   if (!row.version && !isArchitect) return null;
-  const manifest = manifestOf(row.space);
+  const manifest = await manifestById(db, row.spaceVersionId);
+  if (!manifest) return null;
   const room = row.creation.objectKey
     ? manifest.rooms.find((r) => r.objects.some((o) => o.key === row.creation.objectKey))
     : undefined;

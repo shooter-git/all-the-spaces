@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import type { Storage } from './s3.ts';
 
 /** In-memory object store with the same interface, for tests. */
@@ -15,6 +16,11 @@ export function createMemoryStorage(): Storage & { objects: Map<string, Uint8Arr
       const v = objects.get(key);
       if (!v) throw new Error(`No such key: ${key}`);
       return v;
+    },
+    async getStream(key) {
+      const v = objects.get(key);
+      if (!v) throw new Error(`No such key: ${key}`);
+      return { body: Readable.from([Buffer.from(v)], { objectMode: false }), size: v.byteLength };
     },
     async has(key) {
       return objects.has(key);

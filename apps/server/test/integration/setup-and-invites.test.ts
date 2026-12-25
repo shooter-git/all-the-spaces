@@ -395,6 +395,24 @@ describe.skipIf(!adminUrl)('server flows', () => {
     expect(again.statusCode).toBe(304);
   });
 
+  it('sends whole files, and never lets an error be kept as one', async () => {
+    const get = () =>
+      app.inject({ method: 'GET', url: chunkUrl, headers: { cookie: memberCookie } });
+    const key = [...t.storage.objects.keys()].find((k) => k.endsWith(chunkUrl.split('/').at(-1)!));
+    const bytes = t.storage.objects.get(key as string) as Uint8Array;
+    const whole = await get();
+    expect(whole.headers['content-length']).toBe(String(bytes.byteLength));
+    expect(whole.rawPayload.equals(bytes)).toBe(true);
+    // The store losing a file for a moment must not break the room on that device for a year.
+    t.storage.objects.delete(key as string);
+    const failed = await get();
+    t.storage.objects.set(key as string, bytes);
+    expect(failed.statusCode).toBe(500);
+    expect(failed.headers['cache-control'] ?? '').not.toContain('immutable');
+    expect(failed.headers.etag).toBeUndefined();
+    expect((await get()).statusCode).toBe(200);
+  });
+
   it('hides spaces from people outside the group', async () => {
     const anon = await app.inject({ method: 'GET', url: `/api/spaces/${spaceId}/manifest` });
     expect(anon.statusCode).toBe(401);
