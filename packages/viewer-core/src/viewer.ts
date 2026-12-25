@@ -41,7 +41,7 @@ import { InputState } from './input.ts';
 import { ktx2Loader } from './ktx2.ts';
 import { RoomObjects } from './objects.ts';
 import { FrameStats } from './perf.ts';
-import { CollisionWorld, PlayerController } from './physics.ts';
+import { CollisionWorld, facing, PlayerController } from './physics.ts';
 import { ScenePipeline } from './pipeline.ts';
 import { needsSunShadows, roomAt } from './rooms.ts';
 import { disposeObject, RoomStreamer, type StreamStats } from './streamer.ts';
@@ -189,6 +189,8 @@ export class SpaceViewer {
   private readonly container: HTMLElement;
   private room: Room | null = null;
   private ready = false;
+  /** Coming in at the door (not carrying on from where they stood). */
+  private arriving = true;
   private lastProgress = -1;
   private paused = false;
   private disposed = false;
@@ -353,6 +355,7 @@ export class SpaceViewer {
     const planned =
       this.manifest.spawns.find((s) => s.key === options.spawnKey) ?? this.manifest.spawns[0];
     const spawn = resume ?? (planned && { ...planned, yaw: radians(planned.yaw) });
+    this.arriving = !resume;
     if (spawn) {
       this.player.teleport(spawn.position, spawn.yaw);
       this.setRoom(this.manifest.rooms.find((r) => r.key === spawn.roomKey) ?? null);
@@ -663,6 +666,7 @@ export class SpaceViewer {
       this.draw();
       this.tidyUp();
     } else if (this.streamer.complete) {
+      if (this.arriving) this.faceIn();
       // The first picture takes longest: it's drawn before anyone is shown in.
       this.draw();
       this.last = performance.now();
@@ -673,6 +677,14 @@ export class SpaceViewer {
     }
     // (While the place opens nothing is drawn: it's behind the loading screen, and the device has
     // better things to do.)
+  }
+
+  /** Looks into the place on arriving, rather than at whatever wall is in front of the door. */
+  private faceIn() {
+    this.player.yaw = facing(this.world, this.player.eye, this.player.yaw);
+    this.euler.set(this.player.pitch, this.player.yaw, 0);
+    this.camera.quaternion.setFromEuler(this.euler);
+    this.camera.updateMatrixWorld();
   }
 
   private draw() {
