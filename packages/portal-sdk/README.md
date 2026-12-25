@@ -25,6 +25,8 @@ The app plays each creation in a **sealed frame** on its own origin. That shapes
 - **The app draws one small menu button** (Back, Chat, voice…) in the top-left corner, as a
   faint pane of glass that fades while nothing happens. Keep the top-left 56 × 56 px clear
   (inside `portal.viewport.safeArea`); the rest of the screen is yours.
+- **The screen's edges** (the clock, the notch, the home indicator) come as CSS variables:
+  `--portal-safe-top`, `-right`, `-bottom` and `-left`. See [the screen's edges](#the-screens-edges).
 - **Gamepads** are read by the app and relayed to you. Use `portal.input` rather than
   `navigator.getGamepads()`.
 - **Sound** needs one tap inside the frame on most browsers (`portal.audio.unlock()`).
@@ -87,6 +89,31 @@ portal.input.onPress('use', () => { … });
 - Pointers (mouse, finger, pen with `pressure` and tilt) are ordinary DOM `PointerEvent`s. Set
   `touch-action: none` on anything you draw or drag on.
 - Touch targets are at least 44 × 44 px.
+
+### The screen's edges
+
+Phones draw a clock, a notch and a home indicator over the page. Keep what's read or tapped clear
+of them with four CSS variables, kept up to date as the phone turns:
+
+```css
+.hud    { top: calc(12px + var(--portal-safe-top, 0px)); }
+.button { bottom: calc(20px + var(--portal-safe-bottom, 0px)); }
+```
+
+They're the same numbers as `portal.viewport.safeArea`. Don't use `env(safe-area-inset-*)` yourself:
+inside the app's frame it's always 0. The variables fall back to it when your page is opened on its
+own, so this works there too. The SDK's touch controls already use them.
+
+In the app on an iPhone or iPad home screen, your frame normally starts below the clock. To fill
+the whole screen, ask for it:
+
+```ts
+const portal = await connect({ underStatusBar: true });
+```
+
+Then `--portal-safe-top` says how far down the clock reaches (it's 0 without this). Put only your
+picture up there, never words or buttons: iOS darkens it and draws the clock over it in white. On
+every other device, and when the phone is on its side, this changes nothing.
 
 ## Playing together
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PROTOCOL_VERSION, readCreationMessage } from '../src/index.ts';
 import connectorFixture from './fixtures/v1-connector-messages.json' with { type: 'json' };
 import fixture from './fixtures/v1-creation-messages.json' with { type: 'json' };
+import statusBarFixture from './fixtures/v1-status-bar-messages.json' with { type: 'json' };
 
 // Creations already published keep working: whatever a version 1 creation sends, every host
 // still accepts (see docs/protocol-compat.md). The fixture is frozen; never edit it.
@@ -43,6 +44,15 @@ describe('protocol compatibility', () => {
     const types = new Set(added.messages.map((e) => e.msg.type));
     for (const type of ['connector:call', 'connector:status', 'connector:link'])
       expect(types, type).toContain(type);
+    for (const envelope of added.messages) {
+      expect(envelope.v).toBe(1);
+      expect(readCreationMessage(envelope), envelope.msg.type).toEqual(envelope.msg);
+    }
+  });
+
+  // Added within version 1 (SDK 0.3.0): drawing behind the clock. Frozen the same way.
+  it('accepts a creation that asks to draw behind the clock', () => {
+    const added = statusBarFixture as { messages: { v: number; msg: { type: string } }[] };
     for (const envelope of added.messages) {
       expect(envelope.v).toBe(1);
       expect(readCreationMessage(envelope), envelope.msg.type).toEqual(envelope.msg);

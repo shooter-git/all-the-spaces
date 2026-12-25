@@ -297,6 +297,49 @@ function play(
   return { heard, say, render };
 }
 
+describe('a creation that draws behind the clock', () => {
+  const host = () => container.querySelector('.creation-host');
+  it('has its frame on the whole screen from hello on, and only if it asked', () => {
+    const { say } = play({ offline: true });
+    expect(host()?.hasAttribute('data-under-status-bar')).toBe(false);
+    say({ type: 'hello', sdkVersion: '0.3.0', underStatusBar: true });
+    expect(host()?.hasAttribute('data-under-status-bar')).toBe(true);
+    // Another build loaded into the same frame, which doesn't ask.
+    say({ type: 'hello', sdkVersion: '0.2.4' });
+    expect(host()?.hasAttribute('data-under-status-bar')).toBe(false);
+  });
+
+  it('stays in its box in the Studio preview', () => {
+    const frame = show(true);
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: wrap({ type: 'hello', sdkVersion: '0.3.0', underStatusBar: true }),
+          origin: 'null',
+          source: frame.contentWindow,
+        }),
+      );
+    });
+    expect(host()?.hasAttribute('data-under-status-bar')).toBe(false);
+  });
+
+  it('hears its size again only when it changed', () => {
+    const { heard, say } = play({ offline: true });
+    const sizes = () => heard.filter((m) => m.type === 'viewport');
+    window.dispatchEvent(new Event('resize')); // not listening yet: init will say
+    say({ type: 'hello', sdkVersion: '0.3.0' });
+    window.dispatchEvent(new Event('resize'));
+    expect(sizes()).toHaveLength(0);
+    const frame = container.querySelector('iframe') as HTMLIFrameElement;
+    vi.spyOn(frame, 'clientWidth', 'get').mockReturnValue(852);
+    vi.spyOn(frame, 'clientHeight', 'get').mockReturnValue(393);
+    window.dispatchEvent(new Event('resize'));
+    expect(sizes()).toMatchObject([
+      { data: { width: 852, height: 393, orientation: 'landscape' } },
+    ]);
+  });
+});
+
 describe('who you are, in a creation', () => {
   it('a colour that arrives later reaches the creation without leaving the live session', async () => {
     const { render } = play({ mode: 'shared' });

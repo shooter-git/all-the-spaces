@@ -16,6 +16,7 @@ import { version } from '../package.json' with { type: 'json' };
 import { PortalAudio } from './audio.ts';
 import { Bridge } from './bridge.ts';
 import { PortalConnectors } from './connectors.ts';
+import { measureEdges, setEdges, styleEdges } from './edges.ts';
 import { PortalInput } from './input.ts';
 import { PortalStorage, type SaveOptions, SaveScopeStore } from './save.ts';
 import { Session } from './session.ts';
@@ -26,6 +27,12 @@ export const SDK_VERSION: string = version;
 export interface ConnectOptions {
   /** The shape of your saved data, and how to upgrade older saves (see `SaveOptions`). */
   save?: SaveOptions;
+  /**
+   * Draw behind the clock too. In the app on an iPhone or iPad home screen, your frame then covers
+   * the whole screen; without this it starts below the clock, over a dark strip. Only the picture
+   * should go up there: start anything that's read or tapped at `var(--portal-safe-top)`.
+   */
+  underStatusBar?: boolean;
   /**
    * When the page isn't inside All the Spaces (you opened it on its own while building it),
    * the SDK stands in for the app: you're the only player and saves go to this browser.
@@ -61,6 +68,7 @@ export interface StandInOptions {
  * ```
  */
 export async function connect(options: ConnectOptions = {}): Promise<Portal> {
+  styleEdges();
   const bridge = new Bridge();
   const inFrame = window.parent !== window;
   const init = await new Promise<{ data: InitData; standalone: boolean }>((resolve) => {
@@ -78,6 +86,7 @@ export async function connect(options: ConnectOptions = {}): Promise<Portal> {
         type: 'hello',
         sdkVersion: SDK_VERSION,
         saveVersion: options.save?.version ?? 1,
+        ...(options.underStatusBar ? { underStatusBar: true } : {}),
       });
     // Say hello until the host answers (it may still be setting up).
     const hello = window.setInterval(say, 300);
@@ -149,6 +158,7 @@ export class Portal {
     this.locale = init.locale;
     this.viewport = init.viewport;
     this.standalone = standalone;
+    if (!standalone) setEdges(init.viewport.safeArea);
     this.session = new Session(bridge, init.me, { ...init.session, players: init.players });
     this.save = {
       shared: new SaveScopeStore(bridge, 'shared', options.save ?? {}),
@@ -174,6 +184,7 @@ export class Portal {
       for (const l of this.listeners.get(msg.type) ?? []) l();
     } else if (msg.type === 'viewport') {
       this.viewport = msg.data;
+      if (!this.standalone) setEdges(msg.data.safeArea);
       for (const l of this.viewportListeners) l(msg.data);
     } else if (msg.type === 'exit-requested') {
       void this.leave();
@@ -315,7 +326,7 @@ class StandInHost {
         width: innerWidth,
         height: innerHeight,
         orientation: innerWidth >= innerHeight ? 'landscape' : 'portrait',
-        safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
+        safeArea: measureEdges(),
         dpr: devicePixelRatio,
         touch: matchMedia('(pointer: coarse)').matches,
       },
@@ -328,6 +339,7 @@ class StandInHost {
           width: innerWidth,
           height: innerHeight,
           orientation: innerWidth >= innerHeight ? 'landscape' : 'portrait',
+          safeArea: measureEdges(),
         },
       });
     });

@@ -2,14 +2,15 @@
  * Chat overlay: a bottom sheet in portrait, a side panel in landscape. It stays above the
  * on-screen keyboard: Android shrinks the page (interactive-widget in index.html); elsewhere
  * ChatPanel sets --chat-inset (covered at the bottom), --chat-visible and --chat-top from the
- * visual viewport.
+ * visual viewport. With no keyboard it sits on the bottom of the screen, which can be below the
+ * bottom of the page (--ats-short).
  */
 .chat-panel {
   position: fixed;
   z-index: 30;
   left: 0;
   right: 0;
-  bottom: var(--chat-inset, 0px);
+  bottom: var(--chat-inset, calc(-1 * var(--ats-short)));
   height: min(58dvh, 34rem, var(--chat-visible, 100dvh));
   display: flex;
   flex-direction: column;

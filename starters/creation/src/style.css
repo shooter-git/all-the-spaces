@@ -16,8 +16,9 @@ body {
   min-height: 100dvh;
   display: grid;
   place-items: center;
-  padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
-    calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  /* Clear of the phone's clock, notch and home indicator (see the SDK's README). */
+  padding: calc(16px + var(--portal-safe-top, 0px)) calc(16px + var(--portal-safe-right, 0px))
+    calc(16px + var(--portal-safe-bottom, 0px)) calc(16px + var(--portal-safe-left, 0px));
   box-sizing: border-box;
   text-align: center;
 }

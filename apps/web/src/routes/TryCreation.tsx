@@ -6,6 +6,7 @@ import { CreationMenu } from '../components/CreationMenu.tsx';
 import { Passage, type PassagePhase } from '../components/Passage.tsx';
 import type { Me } from '../lib/api.ts';
 import { asPerson, type OpenedCreation, openCreation } from '../lib/creations.ts';
+import { pageHeight } from '../lib/screen-edges.ts';
 import { describeDevice, saveDeviceTest, smoothness } from '../lib/studio.ts';
 import './creations.css';
 import './space.css';
@@ -68,7 +69,7 @@ export function TryCreation({ me }: { me: Me }) {
       await saveDeviceTest(creationId, versionId, {
         device: describeDevice(),
         width: window.innerWidth,
-        height: window.innerHeight,
+        height: pageHeight(),
         ...result,
       });
       setSaved('yes');

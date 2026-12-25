@@ -33,7 +33,11 @@ These come from how creations run. Breaking them means the creation won't publis
 3. **Every screen, every hand.** It must work on a phone held upright *and* on its side, on a
    tablet and on a laptop, with touch *and* with mouse and keyboard, and keep working when the phone
    turns mid-session. Touch targets are at least 44 × 44 px. Keep the top-left 56 × 56 px clear:
-   the app's small menu button (Back, Chat…) sits there.
+   the app's small menu button (Back, Chat…) sits there. Keep what's read or tapped clear of the
+   phone's clock and home indicator with `var(--portal-safe-top, 0px)` and the other sides (never
+   `env(safe-area-inset-*)`, which is 0 in the app). A creation whose picture fills the screen
+   should ask for all of it, `connect({ underStatusBar: true })`, and keep its words and buttons
+   below `--portal-safe-top`.
 4. **Assets:** only free (CC0) ones, through `ats assets search <words>` and `ats assets add <id>`
    (they're recorded in `assets.lock.json` for you). Anything you make yourself (procedural
    textures, generated sounds, drawn SVGs) is fine: list files you create by hand in

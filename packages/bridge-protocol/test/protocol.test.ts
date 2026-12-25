@@ -108,4 +108,10 @@ describe('stand-in answers for connectors', () => {
       details: { status: 422 },
     });
   });
+
+  it('takes a creation asking to draw behind the clock, as a yes or no', () => {
+    const hello = { type: 'hello', sdkVersion: '0.3.0' };
+    expect(readCreationMessage(wrap({ ...hello, underStatusBar: true }))).not.toBeNull();
+    expect(readCreationMessage(wrap({ ...hello, underStatusBar: 'yes' }))).toBeNull();
+  });
 });

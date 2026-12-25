@@ -129,7 +129,7 @@
   }
   .manage-nav {
     position: sticky;
-    top: var(--ats-space-5);
+    top: calc(var(--ats-space-5) + var(--ats-safe-top));
     grid-auto-flow: row;
     gap: var(--ats-space-1);
     padding: 0;

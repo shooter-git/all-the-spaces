@@ -13,6 +13,7 @@ import {
   type RequestKind,
   titleFrom,
 } from '../lib/requests.ts';
+import { pageHeight } from '../lib/screen-edges.ts';
 import { SketchPad } from './SketchPad.tsx';
 import './ask.css';
 
@@ -184,7 +185,7 @@ export function AskFlow({
 /** What's in the middle of the view, as a tap there (for keyboards, and without drawing). */
 const middle = (): Box => ({
   left: window.innerWidth / 2 - 1,
-  top: window.innerHeight / 2 - 1,
+  top: pageHeight() / 2 - 1,
   width: 2,
   height: 2,
 });
