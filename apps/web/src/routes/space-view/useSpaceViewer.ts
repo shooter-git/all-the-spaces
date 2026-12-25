@@ -9,7 +9,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import { ApiError, api } from '../../lib/api.ts';
+import { ApiError } from '../../lib/api.ts';
+import { answerTo } from '../../lib/early.ts';
 import { sound } from '../../lib/sound.ts';
 import { pickQuality } from './quality.ts';
 
@@ -62,7 +63,7 @@ export function useSpaceViewer({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: setManifest is a state setter (stable)
   const loadManifest = useCallback(() => {
-    api<SpaceManifest>(`${spaceBase}manifest`).then(setManifest, (e: Error) =>
+    answerTo<SpaceManifest>(`${spaceBase}manifest`).then(setManifest, (e: Error) =>
       setError({
         message: e.message,
         retry: !(e instanceof ApiError) || e.status === 0 || e.status >= 500,
@@ -124,6 +125,8 @@ export function useSpaceViewer({
     resumeAt.current = null;
     viewer.onReady = () => {
       setReady(true);
+      // What was waiting for the place to have the network to itself (lib/pwa.ts).
+      window.dispatchEvent(new Event('ats:open'));
       for (const r of readyWaiters.current.splice(0)) r();
     };
     viewer.onProgress = setProgress;
