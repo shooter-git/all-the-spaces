@@ -99,12 +99,14 @@ export const WARM_UP_MS = 30_000;
 /** Plays a built creation on phones, a tablet and a laptop, and reports what happened. */
 export async function runInBrowser(opts: RunOptions): Promise<RunResult> {
   await mkdir(opts.outDir, { recursive: true });
-  const server = await serveCreation(opts.distDir, opts.connectors ?? null);
+  // The browser first: if it can't start, nothing is left open to keep the process waiting.
   const browser = await chromium.launch({ args: LAUNCH_ARGS });
   const checks: Check[] = [];
   const results: ViewportResult[] = [];
   let saveVersion: number | null = null;
+  let server: QaServer | null = null;
   try {
+    server = await serveCreation(opts.distDir, opts.connectors ?? null);
     const screens = VIEWPORTS.filter((v) => !opts.viewports || opts.viewports.includes(v.name));
     if (screens[0]) await warmUp(browser, server, screens[0], opts);
     for (const vp of screens) {
@@ -114,7 +116,7 @@ export async function runInBrowser(opts: RunOptions): Promise<RunResult> {
     }
   } finally {
     await browser.close();
-    await server.close();
+    await server?.close();
   }
   return {
     checks,
