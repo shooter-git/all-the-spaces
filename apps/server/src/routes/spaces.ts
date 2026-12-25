@@ -10,6 +10,7 @@ import type { AppContext } from '../context.ts';
 import { noEvents } from '../events.ts';
 import { manifestById } from '../manifests.ts';
 import { spaceAccess, spaceAccessMany, visibleRooms } from '../privacy.ts';
+import { recentAnswers } from '../recent.ts';
 import { sendError, sendStored } from '../reply.ts';
 import { membershipsFor } from '../session.ts';
 import { chunkKey, createSampleSpace, SAMPLES, type SampleName } from '../spaces.ts';
@@ -174,6 +175,20 @@ export async function spaceRoutes(app: FastifyInstance, ctx: AppContext) {
       return null;
     }
     return { user, isArchitect, space, version };
+  }
+
+  /**
+   * As `accessibleSpace`, for a place's files: they're asked for by the hundred, all at once, by one
+   * person, and who that is and what they belong to is looked up once a second rather than for each.
+   */
+  const lookups = recentAnswers<Awaited<ReturnType<typeof accessibleSpace>>>(1000);
+  async function accessibleFiles(...[req, reply]: Parameters<typeof accessibleSpace>) {
+    const { spaceId, versionId = '' } = req.params;
+    const who = [req.headers.cookie, req.headers.authorization, spaceId, versionId];
+    const lookup = lookups(JSON.stringify(who), () => accessibleSpace(req, reply));
+    if (lookup.asked) return lookup.answer;
+    // Refused: each request is told so itself.
+    return (await lookup.answer.catch(() => null)) ?? accessibleSpace(req, reply);
   }
 
   app.get('/api/spaces', async (req, reply) => {
@@ -447,11 +462,16 @@ export async function spaceRoutes(app: FastifyInstance, ctx: AppContext) {
       const type = CONTENT_TYPES[req.params.file.split('.').pop() ?? ''];
       if (!type || !/^[0-9a-f]{64}\.[a-z0-9]+$/.test(req.params.file))
         return reply.code(404).send();
-      const found = await accessibleSpace(req, reply);
-      if (!found) return;
       const path = `chunks/${req.params.file}`;
-      // Only files of rooms this person may see (the same answer as for a file that doesn't exist).
-      if (!(await viewFor(found)).files.has(path)) return reply.code(404).send();
+      let found = await accessibleFiles(req, reply);
+      if (!found) return;
+      if (!(await viewFor(found)).files.has(path)) {
+        // Perhaps a version published this second: looked up afresh before saying no.
+        found = await accessibleSpace(req, reply);
+        if (!found) return;
+        // Only files of rooms this person may see (the same answer as for one that doesn't exist).
+        if (!(await viewFor(found)).files.has(path)) return reply.code(404).send();
+      }
       const etag = `"${req.params.file.slice(0, 64)}"`;
       reply
         .header('content-type', type)

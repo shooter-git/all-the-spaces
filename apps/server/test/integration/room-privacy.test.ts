@@ -4,11 +4,14 @@ import { type Db, schema } from '@ats/db';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { chunkKey } from '../../src/spaces.ts';
 import {
   addSampleSpace,
   adminUrl,
+  cookieFrom,
   createTestApp,
   type Fakes,
+  ORIGIN,
   seedGroup,
   type TestApp,
 } from '../harness.ts';
@@ -173,6 +176,90 @@ describe.skipIf(!adminUrl)('server flows', () => {
         .where(eq(schema.auditLog.action, 'room.visibility_changed'));
       expect(rows.length).toBeGreaterThanOrEqual(2 + 2 * full.rooms.length);
       expect(rows.every((r) => r.target?.startsWith(`${spaceId}/`))).toBe(true);
+    });
+  });
+
+  // A place's files are asked for by the hundred, so who's asking is looked up once a second rather
+  // than for each. What changes in that second still counts at once.
+  describe('files asked for in a burst', () => {
+    const get = (url: string, cookie: string) =>
+      app.inject({ method: 'GET', url, headers: { cookie } });
+    const file = async (path: string, cookie: string) =>
+      (await get(`/api/spaces/${spaceId}/${path}`, cookie)).statusCode;
+    /** The same files, several at a time, as a browser opening the place asks for them. */
+    const burst = async (cookie: string) =>
+      new Set(await Promise.all(Array.from({ length: 12 }, () => file(hall, cookie))));
+    let hall = '';
+
+    beforeAll(async () => {
+      const { rooms } = (await get(`/api/spaces/${spaceId}/manifest`, architectCookie)).json();
+      hall = rooms.find((r: { key: string }) => r.key === 'hall').lods.lod0.path;
+    });
+
+    it('sends them all, and refuses every one to someone who isn’t signed in', async () => {
+      expect(await burst(memberCookie)).toEqual(new Set([200]));
+      expect(await burst('')).toEqual(new Set([401]));
+    });
+
+    it('has a new version’s files as soon as it is live', async () => {
+      const [space] = await db.select().from(schema.spaces).where(eq(schema.spaces.id, spaceId));
+      const [live] = await db
+        .select()
+        .from(schema.spaceVersions)
+        .where(eq(schema.spaceVersions.id, space?.currentVersionId as string));
+      const { id: _, ...version } = live as NonNullable<typeof live>;
+      const path = hall.replace(/[0-9a-f]{64}/, 'a'.repeat(64));
+      expect(path).not.toBe(hall);
+      await t.storage.put(chunkKey(spaceId, path), new TextEncoder().encode('the new hall'));
+      expect(await file(path, memberCookie)).toBe(404);
+      expect(await burst(memberCookie)).toEqual(new Set([200]));
+      // Put live by the worker, not through the server.
+      const [next] = await db
+        .insert(schema.spaceVersions)
+        .values({
+          ...version,
+          number: version.number + 1,
+          manifest: JSON.parse(JSON.stringify(version.manifest).replaceAll(hall, path)),
+        })
+        .returning();
+      const live2 = (id: string | undefined) =>
+        db.update(schema.spaces).set({ currentVersionId: id }).where(eq(schema.spaces.id, spaceId));
+      await live2(next?.id);
+      expect(await file(path, memberCookie)).toBe(200);
+      await live2(live?.id);
+    });
+
+    it('stops at once for someone who signs out', async () => {
+      const again = await t.app.inject({
+        method: 'POST',
+        url: '/api/auth/sign-in/email',
+        headers: { origin: ORIGIN },
+        payload: { email: 'sam@example.test', password: 'another-long-password' },
+      });
+      const cookie = cookieFrom(again.headers);
+      expect(await burst(cookie)).toEqual(new Set([200]));
+      await app.inject({
+        method: 'POST',
+        url: '/api/auth/sign-out',
+        headers: { cookie, origin: ORIGIN },
+        payload: {},
+      });
+      expect(await burst(cookie)).toEqual(new Set([401]));
+      // Their other device stays signed in.
+      expect(await burst(memberCookie)).toEqual(new Set([200]));
+    });
+
+    it('stops at once for someone taken out of the group', async () => {
+      const { id } = (await get('/api/me', memberCookie)).json().user;
+      expect(await burst(memberCookie)).toEqual(new Set([200]));
+      const gone = await app.inject({
+        method: 'DELETE',
+        url: `/api/groups/${groupId}/people/${id}`,
+        headers: { cookie: architectCookie },
+      });
+      expect(gone.statusCode).toBe(200);
+      expect(await burst(memberCookie)).toEqual(new Set([404]));
+      expect(await burst(architectCookie)).toEqual(new Set([200]));
     });
   });
 });
