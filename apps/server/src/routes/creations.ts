@@ -30,9 +30,12 @@ const { creations, creationVersions, creationDataShared, creationDataPersonal, s
 const Mode = z.enum(['solo', 'shared', 'invite']);
 const KEY = /^[\w.:-]{1,128}$/;
 
-/** Play URLs stay the same for hours, so browsers can cache a creation's files. */
-const PLAY_BUCKET_S = 6 * 3600;
-const PLAY_TTL_S = 24 * 3600;
+/**
+ * Someone gets the same play URL for a day from when they first open a version, so their browser
+ * keeps its files. It works for a day more, for a session that began just before it changed.
+ */
+const PLAY_KEPT_S = 24 * 3600;
+const PLAY_TTL_S = PLAY_KEPT_S + 24 * 3600;
 
 interface PlayToken {
   /** User */
@@ -49,6 +52,24 @@ export async function creationRoutes(app: FastifyInstance, ctx: AppContext) {
   const { db, env } = ctx;
   const play = new URL(env.ATS_PLAY_URL);
   const appOrigin = new URL(env.ATS_PUBLIC_URL).origin;
+
+  // Each day starts at someone's own first play: a shared hour would be the middle of somebody's
+  // evening. A restart only means a new URL sooner; the old one still works until it expires.
+  const playTokens = new Map<string, { token: string; until: number }>();
+  const playTokenFor = (who: PlayToken) => {
+    const now = Date.now();
+    // The oldest come first, and all are kept equally long.
+    for (const [key, { until }] of playTokens) {
+      if (until > now) break;
+      playTokens.delete(key);
+    }
+    const key = `${who.u}:${who.c}:${who.v}`;
+    const kept = playTokens.get(key);
+    if (kept) return kept.token;
+    const token = signToken<PlayToken>('play', who, env.BETTER_AUTH_SECRET, PLAY_TTL_S);
+    playTokens.set(key, { token, until: now + PLAY_KEPT_S * 1000 });
+    return token;
+  };
 
   // Access checks for file requests come in bursts; keep answers for a couple of seconds.
   const accessTtlMs = ctx.playAccessTtlMs ?? 2000;
@@ -148,14 +169,7 @@ export async function creationRoutes(app: FastifyInstance, ctx: AppContext) {
       if (!version) return notFound(reply, NO_SUCH_CREATION);
       // Trying a version that isn't live: nothing it saves is kept, so it can't disturb real data.
       const trial = version.id !== creation.currentVersionId;
-      const now = Math.floor(Date.now() / 1000);
-      const expiresAt = Math.ceil(now / PLAY_BUCKET_S) * PLAY_BUCKET_S + PLAY_TTL_S;
-      const token = signToken<PlayToken>(
-        'play',
-        { u: me.id, c: creation.id, v: version.id },
-        env.BETTER_AUTH_SECRET,
-        expiresAt - now,
-      );
+      const token = playTokenFor({ u: me.id, c: creation.id, v: version.id });
       const voice = await voiceFor(db, env, creation.groupId);
       const sessionMode = trial ? 'solo' : (mode ?? creation.defaultMode);
       const ticket = signToken(
@@ -401,7 +415,7 @@ export async function creationRoutes(app: FastifyInstance, ctx: AppContext) {
     const base = `${play.origin}/c/${req.params.token}/`;
     reply
       .headers(playHeaders(type, base, appOrigin))
-      .header('cache-control', 'private, max-age=86400, immutable');
+      .header('cache-control', `private, max-age=${PLAY_KEPT_S}, immutable`);
     return sendStored(reply, await getStorage(ctx), bundleKey(token.c, version.bundle, path));
   });
 }

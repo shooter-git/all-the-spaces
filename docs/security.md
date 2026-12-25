@@ -93,8 +93,10 @@ ever run in people's browsers, never on the server, and each one is sealed off:
 
 - **Its own address.** Creations are served from `play.<domain>`, a different origin from the app,
   at `/c/<token>/…`. The token is signed, names one person, one creation and one version, and
-  expires. Every file request re-checks that the person can still open the creation (within 2 s of
-  a change), so taking someone's access away or hiding the room stops it straight away.
+  expires after two days. Someone gets the same one for a day, so their browser can keep the
+  creation's files. Every file request re-checks that the person can still open the creation
+  (within 2 s of a change), so taking someone's access away or hiding the room stops it straight
+  away.
 - **No origin at all.** The frame is `<iframe sandbox="allow-scripts allow-pointer-lock">`
   (never `allow-same-origin`), and the server repeats that sandbox in the page's own security
   policy, so the page is sealed even if opened directly. Its origin is `null`: it has no cookies
