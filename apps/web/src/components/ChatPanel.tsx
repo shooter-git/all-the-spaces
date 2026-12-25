@@ -73,7 +73,7 @@ export function ChatPanel({
       aria-label="Chat"
       style={
         {
-          '--chat-inset': `${area?.inset ?? 0}px`,
+          ...(area?.inset ? { '--chat-inset': `${area.inset}px` } : {}),
           '--chat-top': `${area?.top ?? 0}px`,
           ...(area ? { '--chat-visible': `${area.height}px` } : {}),
         } as React.CSSProperties

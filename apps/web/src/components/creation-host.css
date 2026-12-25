@@ -1,7 +1,7 @@
 /* A creation, full screen, with the app's own controls on top. */
 .creation-host {
   position: fixed;
-  inset: 0;
+  inset: 0 0 calc(-1 * var(--ats-short));
   z-index: 20;
   background: var(--ats-bg);
 }
@@ -24,6 +24,7 @@
 /* Inside a box (the Studio's live preview). */
 .creation-host--embedded {
   position: absolute;
+  inset: 0;
   z-index: auto;
 }
 .creation-frame {
@@ -34,6 +35,23 @@
   border: 0;
   display: block;
   background: var(--ats-bg);
+}
+/*
+ * In the home-screen app on an iPhone or iPad the page runs up behind the clock. A creation starts
+ * below it, over the dark page, unless it asked to draw there too (`underStatusBar` in the SDK's
+ * connect()): then its frame is the whole screen, and the app's own strip fades out with the veil.
+ */
+:root[data-ios-app]
+  .creation-host:not(.creation-host--embedded, [data-under-status-bar])
+  .creation-frame {
+  top: var(--ats-safe-top);
+  height: calc(100% - var(--ats-safe-top));
+}
+:root[data-ios-app]::before {
+  transition: opacity 800ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+:root[data-ios-app][data-creation="showing"]:has(.creation-host[data-under-status-bar])::before {
+  opacity: 0;
 }
 .creation-stuck {
   position: absolute;

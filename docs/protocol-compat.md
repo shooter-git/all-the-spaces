@@ -65,7 +65,8 @@ should say that the server needs updating first.
 - `packages/bridge-protocol/test/fixtures/v1-creation-messages.json`: every message a version 1
   creation (SDK 0.1.0) sends, frozen. The host's checks must accept every one of them
   (`packages/bridge-protocol/test/compat.test.ts`). Messages added within version 1 later get a
-  frozen file of their own: `v1-connector-messages.json` (SDK 0.2.0).
+  frozen file of their own: `v1-connector-messages.json` (SDK 0.2.0), `v1-status-bar-messages.json`
+  (SDK 0.3.0).
 - `packages/qa-browser/test/fixtures/creation-v1/`: a small creation built with SDK 0.1.0, its
   source and its built files. The built files are never rebuilt: they must keep playing in the
   checks' browser host without a failure (`QA_BROWSER=1 pnpm --filter @ats/qa-browser test`, run
@@ -84,3 +85,4 @@ break.
 | 1 | 0.2.2 | No protocol change. `createStage`'s dynamic resolution judges frames only from 5 s after the creation calls `ready()` (or 20 s after the stage is made, if it never does), so the slow frames of loading no longer start a visit blurry. `portal.readyAt` says when `ready()` was first called. |
 | 1 | 0.2.3 | No protocol change. `createStage` puts pixels back when drawing fewer didn't make frames faster (a phone in Low Power Mode, held to 30 frames a second; a creation waiting for its own scripts), instead of staying blurry. |
 | 1 | 0.2.4 | No protocol change. `createStage` gets its full resolution back on screens a little slower than 60 Hz (50 or 56 Hz, say), where it used to stay blurry after the first slow moment. |
+| 1 | 0.3.0 | An optional `underStatusBar` in `hello`, added within version 1: the creation draws behind the clock in the iPhone and iPad home-screen app, so its frame starts at the top of the screen. Older hosts ignore it, and so does every other device. `viewport` is now the size and edges of the creation's own frame. The SDK gives the edges to CSS as `--portal-safe-top`, `-right`, `-bottom` and `-left`, and its touch controls use them (they sat on the iPhone's home indicator before). |

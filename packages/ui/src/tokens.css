@@ -38,6 +38,8 @@
   --ats-safe-right: env(safe-area-inset-right, 0px);
   --ats-safe-bottom: env(safe-area-inset-bottom, 0px);
   --ats-safe-left: env(safe-area-inset-left, 0px);
+  /* How far the screen goes on below the page: an iOS fault, measured in lib/screen-edges.ts. */
+  --ats-short: 0px;
 
   /* Light (default): washi paper and sumi ink */
   --ats-bg: #f5f1ee;
@@ -132,6 +134,21 @@ h1 {
 }
 h2 {
   font-size: 1.15rem;
+}
+
+/*
+ * The home-screen app on an iPhone or iPad: the page runs up behind the clock, which is always
+ * white there. This strip of sumi keeps it readable on every page, in either theme. It steps aside
+ * for a creation that draws there itself (creation-host.css).
+ */
+:root[data-ios-app]::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--ats-safe-top);
+  z-index: 99;
+  background: #1c1b21;
+  pointer-events: none;
 }
 
 /* Washi grain: a faint, fixed paper-fibre texture over the whole page. */
@@ -490,6 +507,9 @@ input[type="range"] {
 dialog.ats-sheet {
   width: 100%;
   max-width: 30rem;
+  /* As tall as a browser lets a dialog be, and never up behind the clock. */
+  max-height: calc(100% - 2em - 6px - var(--ats-safe-top));
+  bottom: calc(-1 * var(--ats-short));
   margin: auto auto 0;
   border: 0;
   background: var(--ats-surface);

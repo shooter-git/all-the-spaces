@@ -19,6 +19,7 @@ import { type ApiError, api } from '../lib/api.ts';
 import { type ConnectorInfo, callFailure, loadConnectors } from '../lib/connectors.ts';
 import { type OpenedCreation, openCreation, type SessionMode } from '../lib/creations.ts';
 import { deviceKind } from '../lib/device.ts';
+import { insetsWithin, pageHeight, screenInsets } from '../lib/screen-edges.ts';
 import { ConnectorLinkCard } from './ConnectorLinkCard.tsx';
 import './creation-host.css';
 
@@ -315,6 +316,11 @@ export function CreationHost({
         case 'hello':
           greeted = true;
           saveVersion = msg.saveVersion ?? saveVersion;
+          // Before it's told its size: its frame may grow to the top of the screen.
+          wrapper.current?.toggleAttribute(
+            'data-under-status-bar',
+            !embedded && msg.underStatusBar === true,
+          );
           send({ type: 'init', data: initData() });
           for (const [key, value] of shared) {
             send({ type: 'mp:shared', data: { key, value, by: sharedBy.get(key) ?? null } });
@@ -516,6 +522,13 @@ export function CreationHost({
       callbacks.current.setLinkCard(info);
       send({ type: 'result', re: msg.id, ok: true });
     };
+    // The size and edges of its frame, as last read (and so as last told).
+    let told = '';
+    const size = () => {
+      const now = viewport(frame.current);
+      told = JSON.stringify(now);
+      return now;
+    };
     const initData = (): InitData => ({
       protocolVersion: PROTOCOL_VERSION,
       creation: {
@@ -529,13 +542,20 @@ export function CreationHost({
       tier,
       reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
       locale: navigator.language,
-      viewport: viewport(),
+      viewport: size(),
     });
     window.addEventListener('message', onMessage);
 
     // ---- Screen size, gamepads, and checking it's still responding ---------------------------
-    const onResize = () => send({ type: 'viewport', data: viewport() });
+    // (the frame can change size when the window doesn't: a phone's edges settling after a turn)
+    const onResize = () => {
+      const before = told;
+      const data = size();
+      if (greeted && told !== before) send({ type: 'viewport', data });
+    };
     window.addEventListener('resize', onResize);
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onResize);
+    if (frame.current) watch?.observe(frame.current);
     let lastPads = '';
     let raf = 0;
     let lastPadSend = 0;
@@ -575,6 +595,7 @@ export function CreationHost({
       closed = true;
       window.removeEventListener('message', onMessage);
       window.removeEventListener('resize', onResize);
+      watch?.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('online', wake);
       document.removeEventListener('visibilitychange', wake);
@@ -683,19 +704,17 @@ function darkBehind() {
   };
 }
 
-function viewport(): Viewport {
-  const css = getComputedStyle(document.documentElement);
-  const px = (name: string) => Number.parseFloat(css.getPropertyValue(name)) || 0;
+/** A creation's frame, as the creation should know it: its size, and what's kept clear in it. */
+function viewport(frame: HTMLIFrameElement | null): Viewport {
+  const width = frame?.clientWidth || window.innerWidth;
+  const height = frame?.clientHeight || window.innerHeight;
+  const page = { width: window.innerWidth, height: pageHeight() };
+  const box = frame?.getBoundingClientRect() ?? { top: 0, left: 0, right: width, bottom: height };
   return {
-    width: window.innerWidth,
-    height: window.innerHeight,
-    orientation: window.innerWidth >= window.innerHeight ? 'landscape' : 'portrait',
-    safeArea: {
-      top: px('--ats-safe-top'),
-      right: px('--ats-safe-right'),
-      bottom: px('--ats-safe-bottom'),
-      left: px('--ats-safe-left'),
-    },
+    width,
+    height,
+    orientation: width >= height ? 'landscape' : 'portrait',
+    safeArea: insetsWithin(screenInsets(), box, page),
     dpr: window.devicePixelRatio,
     touch: window.matchMedia('(pointer: coarse)').matches,
   };

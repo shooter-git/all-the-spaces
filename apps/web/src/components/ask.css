@@ -2,7 +2,7 @@
 
 .ask-select {
   position: fixed;
-  inset: 0;
+  inset: 0 0 calc(-1 * var(--ats-short));
   z-index: 40;
   touch-action: none;
   cursor: crosshair;
@@ -195,7 +195,7 @@
 /* The sketch pad fills the screen. */
 .sketch {
   position: fixed;
-  inset: 0;
+  inset: 0 0 calc(-1 * var(--ats-short));
   z-index: 60;
   display: grid;
   grid-template-rows: auto 1fr auto;

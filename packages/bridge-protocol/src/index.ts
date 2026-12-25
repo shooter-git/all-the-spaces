@@ -158,8 +158,13 @@ export type HostMessage =
 
 export type CreationMessage =
   /** The creation is listening; the host answers with `init`. */
-  /** `saveVersion`: the shape of the data this build saves (see the SDK's `save.version`). */
-  | { type: 'hello'; sdkVersion: string; saveVersion?: number }
+  /**
+   * `saveVersion`: the shape of the data this build saves (see the SDK's `save.version`).
+   * `underStatusBar`: it draws behind the phone's clock as well, so its frame may start at the very
+   * top of the screen (`safeArea.top` then says how far down the clock reaches). Added within
+   * version 1: older hosts ignore it.
+   */
+  | { type: 'hello'; sdkVersion: string; saveVersion?: number; underStatusBar?: boolean }
   /** Loaded and showing: the host lifts its veil. */
   | { type: 'ready' }
   | { type: 'progress'; value: number; label?: string }
@@ -278,7 +283,8 @@ export function readCreationMessage(data: unknown): CreationMessage | null {
       return typeof msg.sdkVersion === 'string' &&
         msg.sdkVersion.length < 32 &&
         (msg.saveVersion === undefined ||
-          (isId(msg.saveVersion) && (msg.saveVersion as number) <= 1_000_000))
+          (isId(msg.saveVersion) && (msg.saveVersion as number) <= 1_000_000)) &&
+        (msg.underStatusBar === undefined || typeof msg.underStatusBar === 'boolean')
         ? (msg as CreationMessage)
         : null;
     case 'progress':

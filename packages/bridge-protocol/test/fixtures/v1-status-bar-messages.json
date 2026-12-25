@@ -1,0 +1,10 @@
+{
+  "$comment": "The hello of a creation built with SDK 0.3.0 that draws behind the clock (protocol 1: a field added within version 1), exactly as it sends it. Frozen: hosts must accept it for as long as such creations exist. Never edit; see docs/protocol-compat.md.",
+  "messages": [
+    {
+      "ats": "bridge",
+      "v": 1,
+      "msg": { "type": "hello", "sdkVersion": "0.3.0", "saveVersion": 1, "underStatusBar": true }
+    }
+  ]
+}

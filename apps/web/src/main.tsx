@@ -9,9 +9,11 @@ import { App } from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { startOnPage } from './lib/pages.ts';
 import { startServiceWorker } from './lib/pwa.ts';
+import { followScreenEdges } from './lib/screen-edges.ts';
 
 startOnPage(new URL(window.location.href));
 startServiceWorker();
+followScreenEdges();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root');

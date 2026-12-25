@@ -270,20 +270,20 @@ function ensureStyles() {
   const style = document.createElement('style');
   style.textContent = `
 .ats-touch{position:fixed;inset:0;pointer-events:none;z-index:2147483000;
-  padding:calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
+  padding:calc(16px + var(--portal-safe-top,0px)) calc(16px + var(--portal-safe-right,0px)) calc(16px + var(--portal-safe-bottom,0px)) calc(16px + var(--portal-safe-left,0px))}
 .ats-touch>*{pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none}
-.ats-touch-stick{position:absolute;bottom:calc(20px + env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;
+.ats-touch-stick{position:absolute;bottom:calc(20px + var(--portal-safe-bottom,0px));width:132px;height:132px;border-radius:50%;
   background:rgba(251,249,247,.22);border:1px solid rgba(251,249,247,.45);backdrop-filter:blur(6px)}
-.ats-touch-stick-left{left:calc(20px + env(safe-area-inset-left))}
-.ats-touch-stick-right{right:calc(20px + env(safe-area-inset-right));bottom:calc(170px + env(safe-area-inset-bottom))}
+.ats-touch-stick-left{left:calc(20px + var(--portal-safe-left,0px))}
+.ats-touch-stick-right{right:calc(20px + var(--portal-safe-right,0px));bottom:calc(170px + var(--portal-safe-bottom,0px))}
 .ats-touch-knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;
   background:rgba(251,249,247,.85);box-shadow:0 2px 8px rgba(0,0,0,.2);transition:transform 60ms}
-.ats-touch-buttons{position:absolute;right:calc(20px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom));
+.ats-touch-buttons{position:absolute;right:calc(20px + var(--portal-safe-right,0px));bottom:calc(24px + var(--portal-safe-bottom,0px));
   display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:12px;max-width:180px}
 .ats-touch-button{min-width:64px;min-height:64px;border-radius:50%;border:1px solid rgba(251,249,247,.5);
   background:rgba(46,44,51,.45);color:#fbf9f7;font:600 14px system-ui,sans-serif;backdrop-filter:blur(6px)}
 .ats-touch-button:active{background:rgba(63,91,124,.8)}
 @media (orientation:landscape){.ats-touch-stick{width:120px;height:120px}
-  .ats-touch-stick-right{bottom:calc(20px + env(safe-area-inset-bottom));right:calc(170px + env(safe-area-inset-right))}}`;
+  .ats-touch-stick-right{bottom:calc(20px + var(--portal-safe-bottom,0px));right:calc(170px + var(--portal-safe-right,0px))}}`;
   document.head.append(style);
 }

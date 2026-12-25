@@ -4,6 +4,8 @@
 // and held sideways the way into a creation puts its picture beside the words, with the way in on
 // screen. Turned sideways and back (with fingers down that never lift, as phones can lose them in a
 // turn), the page stays put, the menu and its pop-ups still take taps, and the walking stops.
+// In an iPhone's home-screen app, a creation fills the whole screen if it asks to, and starts
+// below the clock if it doesn't.
 // Runs against the built app like the axe checks (`pnpm --filter @ats/web build`, then
 // `pnpm --filter @ats/web test:axe`). The server is played by fixtures; the space is a row of
 // small rooms drawn with software WebGL. WebKit needs its system libraries (`playwright install
@@ -107,17 +109,22 @@ const creation = {
 
 /**
  * A creation that says hello until the app answers (as the SDK does: the app may still be setting
- * up when the frame loads), is ready at once, and then asks to link an account at a service.
+ * up when the frame loads), is ready at once, and then asks to link an account at a service. It
+ * keeps what it's told of its size. At `?whole-screen` it asks to draw behind the clock.
  */
 const CREATION_PAGE = `<!doctype html><meta name="viewport" content="width=device-width">
 <body style="margin:0;font:16px sans-serif"><p style="padding:80px 16px">A test creation.</p>
 <script>
 const say = (msg) => parent.postMessage({ ats: 'bridge', v: 1, msg }, '*');
-const hello = () => say({ type: 'hello', sdkVersion: '1.0.0' });
+const hello = () => say({ type: 'hello', sdkVersion: '1.0.0',
+  ...(location.search === '?whole-screen' ? { underStatusBar: true } : {}) });
 let saying = setInterval(hello, 300);
 hello();
 addEventListener('message', (e) => {
-  if (e.data?.msg?.type !== 'init' || !saying) return;
+  const msg = e.data?.msg;
+  const viewport = msg?.type === 'init' ? msg.data.viewport : msg?.type === 'viewport' ? msg.data : null;
+  if (viewport) document.body.dataset.viewport = JSON.stringify(viewport);
+  if (msg?.type !== 'init' || !saying) return;
   clearInterval(saying);
   saying = 0;
   say({ type: 'ready' });
@@ -291,7 +298,7 @@ run('touch in a space (phones)', () => {
           : { status: 200, json: body },
       );
     });
-    await context.route('**/test-creation', (route) =>
+    await context.route('**/test-creation*', (route) =>
       route.fulfill({ status: 200, contentType: 'text/html', body: CREATION_PAGE }),
     );
     return context;
@@ -806,6 +813,90 @@ run('touch in a space (phones)', () => {
           await context.close();
         }
       });
+    });
+  }
+
+  // Neither engine has a clock over the page here, so the test gives it what iOS would report. iOS
+  // can also lay the page out one status bar short of the screen; the app then fills the rest.
+  for (const engine of engines) {
+    it(`the home-screen app on an iPhone (${engine}): a creation can fill the whole screen`, {
+      timeout: 60_000,
+    }, async () => {
+      const [clock, home, width, height] = [47, 34, 390, 844];
+      const iphone = { ...devices['iPhone 13'], screen: { width, height } };
+
+      /** Opens the test creation, full screen, and says where everything is. */
+      async function open(page: { height: number; clock: number; query: string }) {
+        const context = await phone({
+          name: 'iPhone',
+          engine,
+          device: { ...iphone, viewport: { width, height: page.height } },
+        });
+        try {
+          await context.route('**/api/creations/c1/open', (route) => {
+            const body = answers(base)['/api/creations/c1/open'] as { url: string };
+            return route.fulfill({ json: { ...body, url: body.url + page.query } });
+          });
+          await context.addInitScript(
+            ([top, bottom]) => {
+              if (window.top !== window) return;
+              Object.defineProperty(navigator, 'standalone', { value: true });
+              const insets = new CSSStyleSheet();
+              insets.replaceSync(
+                `:root{--ats-safe-top:${top}px !important;--ats-safe-bottom:${bottom}px !important}`,
+              );
+              document.adoptedStyleSheets = [insets];
+            },
+            [page.clock, home] as const,
+          );
+          const tab = await context.newPage();
+          await tab.routeWebSocket(/\/(api|rt)\//, () => {});
+          await tab.goto(`${base}/space/s1/creations/c1/try/v1`);
+          await tab.locator('.passage').waitFor({ state: 'detached', timeout: 20_000 });
+          const menu = tab.locator('.creation-menu').getByRole('button', { name: /^Menu/ });
+          await reachable(menu);
+          const box = await tab.locator('iframe.creation-frame').boundingBox();
+          const told = await tab
+            .frameLocator('iframe.creation-frame')
+            .locator('body')
+            .getAttribute('data-viewport');
+          const strip = () =>
+            tab.evaluate(() => getComputedStyle(document.documentElement, '::before').opacity);
+          // It fades: wait for the end of that.
+          await expect.poll(strip, { timeout: FRAMES_MS }).toMatch(/^[01]$/);
+          return {
+            top: box?.y,
+            bottom: (box?.y ?? 0) + (box?.height ?? 0),
+            told: JSON.parse(told ?? 'null'),
+            strip: (await strip()) === '1',
+            menuTop: (await menu.boundingBox())?.y ?? 0,
+          };
+        } finally {
+          await context.close();
+        }
+      }
+
+      const whole = '?whole-screen';
+      const [asks, short, silent, before] = await Promise.all([
+        open({ height, clock, query: whole }),
+        open({ height: height - clock, clock, query: whole }),
+        open({ height, clock, query: '' }),
+        // Added to the home screen while the status bar was solid: the page starts below it.
+        open({ height: height - clock, clock: 0, query: whole }),
+      ]);
+
+      for (const seen of [asks, short]) {
+        expect(seen).toMatchObject({ top: 0, bottom: height, strip: false });
+        expect(seen.told).toMatchObject({ height, safeArea: { top: clock, bottom: home } });
+        expect(seen.menuTop).toBeGreaterThanOrEqual(clock);
+      }
+      // Below the clock, which keeps the app's dark strip.
+      expect(silent).toMatchObject({ top: clock, bottom: height, strip: true });
+      expect(silent.told).toMatchObject({ height: height - clock, safeArea: { top: 0 } });
+      expect(silent.menuTop).toBeGreaterThanOrEqual(clock);
+      // As it always was.
+      expect(before).toMatchObject({ top: 0, bottom: height - clock });
+      expect(before.told).toMatchObject({ height: height - clock, safeArea: { top: 0 } });
     });
   }
 });
