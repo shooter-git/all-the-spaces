@@ -281,7 +281,7 @@ A version that declares connectors is kept as a candidate until an Architect app
 Then:
 
 - An Architect trying a version that isn't live can call its declared **read** operations with
-  their own link, before approving. Writes answer `trial`.
+  their own link, before approving. Trying any version, the live one too, writes answer `trial`.
 - Approvals stay on this server. An exported creation carries what it declares, never what was
   approved. An imported one arrives as a candidate, waiting to be approved here.
 - `creation:publish --approve-connectors` (the server owner's command line) approves what the

@@ -406,6 +406,8 @@ export async function connectorRoutes(app: FastifyInstance, ctx: AppContext) {
 
   const CallBody = z.object({
     versionId: z.uuid(),
+    /** Called from a trial (the live version can be tried too): it may only read. */
+    trial: z.boolean().optional(),
     op: z.string().regex(OPERATION_NAME),
     params: z.record(z.string(), z.unknown()).optional(),
     body: z.unknown().optional(),
@@ -435,7 +437,7 @@ export async function connectorRoutes(app: FastifyInstance, ctx: AppContext) {
       if (!va) return notFound(reply, NO_SUCH_CREATION);
       if (va.denied)
         return fail('denied', 'This version of the creation can’t do that any more. Rejoin it.');
-      const { version, trial, access } = va;
+      const { version, access } = va;
 
       // What the version declared, and what this server has.
       const declared = declaredBy(version).find((d) => d.id === connectorId);
@@ -444,12 +446,10 @@ export async function connectorRoutes(app: FastifyInstance, ctx: AppContext) {
       const connector = registry().get(connectorId);
       const op = connector?.def.operations[call.op];
       if (!connector || !op) return fail('denied', `${connectorId} isn’t set up on this server.`);
-      if (trial && op.kind === 'write')
-        return fail(
-          'trial',
-          'Trying a version that isn’t live can only read, never change things.',
-        );
-      if (!trial) {
+      if ((va.trial || call.trial) && op.kind === 'write')
+        return fail('trial', 'Trying a version can only read, never change things.');
+      // (only an Architect gets `va.trial`; asking for a trial never skips the approval)
+      if (!va.trial) {
         const approval = (await approvalsFor(db, [version.id])).find(
           (a) => a.connectorId === connectorId,
         );

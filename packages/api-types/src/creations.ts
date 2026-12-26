@@ -28,7 +28,7 @@ export interface OpenedCreation {
     /** The shape of the data this version saves. */
     saveVersion: number | null;
   };
-  /** A version that isn't live, opened to try: nothing it saves is kept. */
+  /** Opened to try (any version that isn't live always is): nothing it saves is kept. */
   trial: boolean;
   /** The creation's own sealed address (with a pass just for you). */
   url: string;

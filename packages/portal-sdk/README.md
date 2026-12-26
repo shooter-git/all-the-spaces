@@ -295,7 +295,7 @@ try {
     live preview); try again later.
   - `too-big`: the answer is bigger than the operation allows.
   - `not-approved`: not declared in `ats.json`, or not approved for this version.
-  - `trial`: an Architect trying a version that isn't live can read but not change anything.
+  - `trial`: an Architect trying a version can read but not change anything.
 
   `err.upstream` is the service's own `{ status, code?, message?, details? }` when it got that far.
 - `status()` may include `accountName`: who the service says they're linked as ("Ada"), when the

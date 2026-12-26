@@ -303,7 +303,7 @@ export function CreationHost({
     let nextShared = 1;
     // What the creation says it saves (its save.version), to notice data from a newer version.
     let saveVersion = opened.creation.saveVersion ?? null;
-    // Trying a version that isn't live: it reads real saves, but what it writes stays here.
+    // Trying a version: it reads real saves, but what it writes stays here.
     const trialSaves = new Map<string, { value: Json; schemaVersion: number; version: number }>();
     const onMessage = (e: MessageEvent) => {
       if (e.source !== target() || e.origin !== 'null') return;
@@ -444,8 +444,8 @@ export function CreationHost({
 
     // ---- Connectors: services the server's owner installed, called as this person ----------
     // Only what this version declares; the server checks everything again (approval, the
-    // person's own link, the operation's schema). A trial passes its own version, so the server
-    // lets it read and never write.
+    // person's own link, the operation's schema). A trial says so, and the server lets it read
+    // and never write.
     let installed: { at: number; list: Promise<ConnectorInfo[]> } | null = null;
     const connector = async (msg: Extract<CreationMessage, { type: `connector:${string}` }>) => {
       const fail = (error: string, code: ResultCode, details?: Json) =>
@@ -470,6 +470,7 @@ export function CreationHost({
               method: 'POST',
               json: {
                 versionId: opened.creation.versionId,
+                ...(opened.trial ? { trial: true } : {}),
                 op: msg.op,
                 ...(msg.params !== undefined ? { params: msg.params } : {}),
                 ...(msg.body !== undefined ? { body: msg.body } : {}),
