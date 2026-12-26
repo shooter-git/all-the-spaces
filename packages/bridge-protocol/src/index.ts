@@ -60,7 +60,7 @@ export type SaveScope = 'shared' | 'personal';
  * - `not-linked`: the person hasn't linked their account at the connector's service, or the link
  *   stopped working: offer `connector:link`.
  * - `not-approved`: this version doesn't declare that operation, or no Architect approved it.
- * - `trial`: an Architect trying a version that isn't live can only read.
+ * - `trial`: an Architect trying a version can only read.
  * - `clash`: the service said the thing changed in the meantime (409): read it again.
  * - `rejected`: what was sent doesn't fit the operation (or the service refused it as invalid).
  * - `upstream`: the service is unreachable, busy or failing (or the app is offline): try later.

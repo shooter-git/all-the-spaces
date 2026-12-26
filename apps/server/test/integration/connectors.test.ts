@@ -709,6 +709,35 @@ describe.skipIf(!adminUrl)('connectors', () => {
       expect(back.json()).toEqual({ ok: true, status: 204, data: null });
     });
 
+    it('trying the live version reads, never writes, and still needs the approval', async () => {
+      const read = await call(architectCookie, { op: 'getMyLoans', trial: true });
+      expect(read.json().ok).toBe(true);
+      const before = svc.api.length;
+      const write = await call(architectCookie, {
+        op: 'borrowBook',
+        params: { bookId: '7' },
+        body: { weeks: 2 },
+        idempotencyKey: 'borrow-trial-1',
+        trial: true,
+      });
+      expect(write.statusCode).toBe(403);
+      expect(write.json()).toMatchObject({ ok: false, code: 'trial' });
+      // Saying it's a trial doesn't get anyone past what an Architect approved.
+      const approval = and(
+        eq(schema.creationVersionConnectors.versionId, versionId),
+        eq(schema.creationVersionConnectors.connectorId, 'lanternfield'),
+      );
+      const [was] = await db.select().from(schema.creationVersionConnectors).where(approval);
+      await db.update(schema.creationVersionConnectors).set({ ops: [] }).where(approval);
+      const unapproved = await call(memberCookie, { op: 'getMyLoans', trial: true });
+      await db
+        .update(schema.creationVersionConnectors)
+        .set({ ops: was?.ops ?? [] })
+        .where(approval);
+      expect(unapproved.json().code).toBe('not-approved');
+      expect(svc.api.length).toBe(before);
+    });
+
     it('checks what the creation sends against the definition', async () => {
       const bad = [
         { op: 'listShelves', params: { page: 0 } },

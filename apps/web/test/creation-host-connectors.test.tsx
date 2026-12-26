@@ -70,12 +70,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function play(options: { offline?: boolean; linkReturnTo?: string } = {}) {
+function play(options: { offline?: boolean; linkReturnTo?: string; trial?: boolean } = {}) {
   const heard: HostMessage[] = [];
   act(() =>
     root.render(
       <CreationHost
-        opened={opened}
+        opened={{ ...opened, trial: options.trial ?? false }}
         mode="solo"
         me={{ id: 'u1', name: 'Ada', color: '#3F5B7C' }}
         tier="mid"
@@ -137,6 +137,23 @@ describe('connectors, through the app', () => {
       ok: true,
       data: { status: 200, data: { shelves: ['Poetry'] } },
     });
+  });
+
+  it('says when it is a trial, so the server lets it read and never write', async () => {
+    const sent = vi.fn();
+    vi.stubGlobal(
+      'fetch',
+      routes({
+        '/api/creations/c1/connectors/lanternfield-library/call': (init) => {
+          sent(JSON.parse(String(init?.body)));
+          return { ok: true, status: 200, data: null };
+        },
+      }),
+    );
+    const { say } = play({ trial: true });
+    say({ type: 'connector:call', id: 1, connector: 'lanternfield-library', op: 'listShelves' });
+    await settle();
+    expect(sent).toHaveBeenCalledWith({ versionId: 'v3', trial: true, op: 'listShelves' });
   });
 
   it('passes on a refusal with its code and the cleaned-up details', async () => {

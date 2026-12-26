@@ -12,7 +12,7 @@ import type { Connector } from './registry.ts';
  * - `not-linked`: the person hasn't linked their account, or it stopped working: link again.
  * - `not-approved`: this version doesn't declare the operation, or no Architect approved it.
  * - `denied`: not allowed (the service said 403, the link lacks the scope, too many calls).
- * - `trial`: an Architect trying a version that isn't live can only read.
+ * - `trial`: an Architect trying a version can only read.
  * - `clash`: the service said 409 (it changed in the meantime: read it again).
  * - `rejected`: what was sent doesn't fit (here, or the service's other 4xx answers).
  * - `upstream`: the service is unreachable, slow, busy (429) or failing (5xx), or answered

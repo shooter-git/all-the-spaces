@@ -326,6 +326,22 @@ describe.skipIf(!adminUrl)('server flows', () => {
         trial: true,
         creation: { versionId: candidate.versionId },
       });
+      // The live version can be tried too, and it's a trial just the same: on their own.
+      const openLive = async (payload: object) =>
+        (
+          await app.inject({
+            method: 'POST',
+            url: `/api/creations/${creationId}/open`,
+            headers: { cookie: architectCookie },
+            payload: { versionId: first.versionId, mode: 'shared', ...payload },
+          })
+        ).json();
+      expect((await openLive({})).trial).toBe(false);
+      const triedLive = await openLive({ trial: true });
+      expect(triedLive).toMatchObject({ trial: true, creation: { versionId: first.versionId } });
+      expect(
+        JSON.parse(Buffer.from(triedLive.ticket.split('.')[0], 'base64url').toString()).mode,
+      ).toBe('solo');
       const file = await app.inject({
         method: 'GET',
         url: playPath(tried.json().url),

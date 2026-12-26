@@ -18,7 +18,7 @@ export const listCreations = (spaceId: string) =>
 export const openCreation = (
   id: string,
   mode: SessionMode,
-  opts: { sessionId?: string; versionId?: string } = {},
+  opts: { sessionId?: string; versionId?: string; trial?: boolean } = {},
 ) =>
   api<OpenedCreation>(`/api/creations/${id}/open`, {
     method: 'POST',
@@ -26,5 +26,6 @@ export const openCreation = (
       mode,
       ...(opts.sessionId ? { sessionId: opts.sessionId } : {}),
       ...(opts.versionId ? { versionId: opts.versionId } : {}),
+      ...(opts.trial ? { trial: true } : {}),
     },
   });

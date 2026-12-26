@@ -144,12 +144,19 @@ export async function creationRoutes(app: FastifyInstance, ctx: AppContext) {
       if (!me) return;
       if (!z.uuid().safeParse(req.params.creationId).success)
         return notFound(reply, NO_SUCH_CREATION);
-      const { mode, sessionId, versionId } = z
+      const {
+        mode,
+        sessionId,
+        versionId,
+        trial: trying,
+      } = z
         .object({
           mode: Mode.optional(),
           sessionId: z.string().max(64).optional(),
           /** Architects can open any version to try it (a candidate, or an earlier one). */
           versionId: z.uuid().optional(),
+          /** Opened to try it, not to play for real: true for the live version too. */
+          trial: z.boolean().optional(),
         })
         .parse(req.body ?? {});
       const found = await creationAccess(db, me.id, req.params.creationId);
@@ -167,8 +174,9 @@ export async function creationRoutes(app: FastifyInstance, ctx: AppContext) {
         version = chosen ?? null;
       }
       if (!version) return notFound(reply, NO_SUCH_CREATION);
-      // Trying a version that isn't live: nothing it saves is kept, so it can't disturb real data.
-      const trial = version.id !== creation.currentVersionId;
+      // Trying a version (always so for one that isn't live): nothing it saves is kept, so it
+      // can't disturb real data.
+      const trial = trying === true || version.id !== creation.currentVersionId;
       const token = playTokenFor({ u: me.id, c: creation.id, v: version.id });
       const voice = await voiceFor(db, env, creation.groupId);
       const sessionMode = trial ? 'solo' : (mode ?? creation.defaultMode);

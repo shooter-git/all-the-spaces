@@ -217,7 +217,8 @@ laptop and measured against what a modest phone can handle. Nothing reaches anyo
 passes.
 
 - **Check it, and let me try it first** keeps it as a *candidate*. Go to **Creations**, press
-  **Try** on your own phone or computer, then **Make live**.
+  **Try** on your own phone or computer, then **Make live**. Trying any version, the live one too,
+  saves nothing: it starts from your real saves and leaves them, and everyone's, as they were.
 - **Check it, and make it live if it passes** publishes straight away.
 
 If it doesn't pass, **Report** explains what to fix, and **Ask to fix it** types a request for your

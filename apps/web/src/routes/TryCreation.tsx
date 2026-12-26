@@ -24,8 +24,8 @@ const median = (xs: number[]) => {
 };
 
 /**
- * "Try on this device": an Architect opens any version (a candidate, or an earlier one) full
- * screen, plays it, and sees how smoothly it ran here. Nothing it saves is kept.
+ * "Try on this device": an Architect opens any version (a candidate, the live one, or an earlier
+ * one) full screen, plays it, and sees how smoothly it ran here. Nothing it saves is kept.
  */
 export function TryCreation({ me }: { me: Me }) {
   const { spaceId, creationId, versionId } = useParams();
@@ -44,7 +44,7 @@ export function TryCreation({ me }: { me: Me }) {
 
   useEffect(() => {
     if (!creationId || !versionId) return;
-    openCreation(creationId, 'solo', { versionId }).then(setOpened, (e: Error) =>
+    openCreation(creationId, 'solo', { versionId, trial: true }).then(setOpened, (e: Error) =>
       setError(e.message),
     );
   }, [creationId, versionId]);
@@ -150,9 +150,12 @@ export function TryCreation({ me }: { me: Me }) {
             }}
           />
           <CreationMenu label="Menu">
-            <div className="creation-menu-note" aria-live="polite">
-              Trying version {opened.creation.version}
-              {live ? ` · ${Math.round(live.fps)} fps` : ''}
+            <div className="creation-menu-note">
+              <div aria-live="polite">
+                Trying version {opened.creation.version}
+                {live ? ` · ${Math.round(live.fps)} fps` : ''}
+              </div>
+              Nothing here is saved
             </div>
             <button
               type="button"
