@@ -36,7 +36,8 @@ export interface ConnectOptions {
   /**
    * When the page isn't inside All the Spaces (you opened it on its own while building it),
    * the SDK stands in for the app: you're the only player and saves go to this browser.
-   * Default: after 1.5 s without an answer from a host.
+   * Default: after 1.5 s without an answer from a host, or 10 s in a sandboxed frame like the
+   * app's. Time the page is too busy to listen doesn't count.
    */
   standaloneAfterMs?: number;
   /** What the stand-in app does when you run on your own (ignored inside All the Spaces). */
@@ -55,6 +56,16 @@ export type StandInConnectors =
 export interface StandInOptions {
   connectors?: StandInConnectors;
 }
+
+/** How often a creation says hello until the app answers. */
+const HELLO_MS = 300;
+
+/**
+ * How long a creation in a frame waits for the app before it plays on its own. The app's frames are
+ * sandboxed, with no origin of their own ("null"): there the app is almost certainly around it, only
+ * busy (a slow phone, a big place closing), and giving up would lose saves and the other players.
+ */
+const patience = () => (window.origin === 'null' ? 10_000 : 1500);
 
 /**
  * Connects your creation to All the Spaces. Call it first; everything else hangs off the
@@ -88,21 +99,25 @@ export async function connect(options: ConnectOptions = {}): Promise<Portal> {
         saveVersion: options.save?.version ?? 1,
         ...(options.underStatusBar ? { underStatusBar: true } : {}),
       });
-    // Say hello until the host answers (it may still be setting up).
-    const hello = window.setInterval(say, 300);
+    const alone = () => {
+      if (done) return;
+      done = true;
+      off();
+      window.clearInterval(hello);
+      const host = new StandInHost(bridge, options.standIn ?? {});
+      bridge.useHost(host);
+      resolve({ data: host.init, standalone: true });
+    };
+    // Say hello until the host answers (it may still be setting up). The wait is counted in hellos,
+    // not by the clock: while the page is busy loading none are said, and an answer that has already
+    // come can't be read yet either.
+    let left = Math.ceil((options.standaloneAfterMs ?? patience()) / HELLO_MS);
+    const hello = window.setInterval(() => {
+      if (left-- > 0) say();
+      else alone();
+    }, HELLO_MS);
     if (inFrame) say();
-    window.setTimeout(
-      () => {
-        if (done) return;
-        done = true;
-        off();
-        window.clearInterval(hello);
-        const host = new StandInHost(bridge, options.standIn ?? {});
-        bridge.useHost(host);
-        resolve({ data: host.init, standalone: true });
-      },
-      inFrame ? (options.standaloneAfterMs ?? 1500) : 0,
-    );
+    else window.setTimeout(alone, 0);
   });
   return new Portal(bridge, init.data, options, init.standalone);
 }

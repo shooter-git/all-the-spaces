@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 /** The app around the frame: answers hello with this safe area, and keeps what it hears. */
-function app(safeArea: InitData['viewport']['safeArea']) {
+function app(safeArea: InitData['viewport']['safeArea'], answersAfter = 1) {
   const heard: { type: string }[] = [];
   const viewport = {
     width: 393,
@@ -27,7 +27,7 @@ function app(safeArea: InitData['viewport']['safeArea']) {
   const host = {
     postMessage(data: Envelope<{ type: string }>) {
       heard.push(data.msg);
-      if (data.msg.type !== 'hello') return;
+      if (data.msg.type !== 'hello' || heard.length < answersAfter) return;
       say({
         type: 'init',
         data: {
@@ -93,6 +93,30 @@ describe("the screen's edges, for a creation's CSS", () => {
     expect(css).toContain('var(--portal-safe-bottom,0px)');
     // Always 0 inside the app's frame.
     expect(css).not.toContain('env(');
+  });
+});
+
+describe('an app slow to answer', () => {
+  const none = { top: 0, right: 0, bottom: 0, left: 0 };
+  afterEach(() => vi.useRealTimers());
+
+  it("is waited for in a frame like the app's (a slow phone, a big place closing)", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('origin', 'null');
+    // Its answer comes to the 20th hello, about 6 s in.
+    const { heard } = app(none, 20);
+    const connecting = connect();
+    await vi.advanceTimersByTimeAsync(7000);
+    expect((await connecting).standalone).toBe(false);
+    expect(heard).toHaveLength(20);
+  });
+
+  it("isn't waited for as long in any other frame, where there may be no app at all", async () => {
+    vi.useFakeTimers();
+    app(none, Number.POSITIVE_INFINITY);
+    const connecting = connect();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect((await connecting).standalone).toBe(true);
   });
 });
 
