@@ -19,7 +19,7 @@ import { type ApiError, api } from '../lib/api.ts';
 import { type ConnectorInfo, callFailure, loadConnectors } from '../lib/connectors.ts';
 import { type OpenedCreation, openCreation, type SessionMode } from '../lib/creations.ts';
 import { deviceKind } from '../lib/device.ts';
-import { insetsWithin, pageHeight, screenInsets } from '../lib/screen-edges.ts';
+import { insetsWithin, onEdges, pageHeight, screenInsets } from '../lib/screen-edges.ts';
 import { ConnectorLinkCard } from './ConnectorLinkCard.tsx';
 import './creation-host.css';
 
@@ -548,13 +548,15 @@ export function CreationHost({
     window.addEventListener('message', onMessage);
 
     // ---- Screen size, gamepads, and checking it's still responding ---------------------------
-    // (the frame can change size when the window doesn't: a phone's edges settling after a turn)
+    // (the frame can change size when the window doesn't, and the edges of a phone's screen can
+    // settle after a turn when neither does)
     const onResize = () => {
       const before = told;
       const data = size();
       if (greeted && told !== before) send({ type: 'viewport', data });
     };
     window.addEventListener('resize', onResize);
+    const stopEdges = onEdges(onResize);
     const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onResize);
     if (frame.current) watch?.observe(frame.current);
     let lastPads = '';
@@ -596,6 +598,7 @@ export function CreationHost({
       closed = true;
       window.removeEventListener('message', onMessage);
       window.removeEventListener('resize', onResize);
+      stopEdges();
       watch?.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('online', wake);

@@ -6,7 +6,7 @@
  */
 html.ats-still-page,
 html.ats-still-page body {
-  height: calc(100% + var(--ats-short));
+  height: calc(100% + var(--ats-page-short));
   overflow: hidden;
   overscroll-behavior: none;
 }
