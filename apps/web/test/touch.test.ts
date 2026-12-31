@@ -825,30 +825,47 @@ run('touch in a space (phones)', () => {
       const [clock, home, width, height] = [47, 34, 390, 844];
       const iphone = { ...devices['iPhone 13'], screen: { width, height } };
 
-      /** Opens the test creation, full screen, and says where everything is. */
-      async function open(page: { height: number; clock: number; query: string }) {
+      /**
+       * The home-screen app, under a clock this deep. `says` is how tall iOS says the page is,
+       * when that's less than what's fixed to the screen gets.
+       */
+      async function app(page: { height: number; clock: number; says?: number }) {
         const context = await phone({
           name: 'iPhone',
           engine,
           device: { ...iphone, viewport: { width, height: page.height } },
         });
+        await context.addInitScript(
+          ([top, bottom, says]) => {
+            if (window.top !== window) return;
+            Object.defineProperty(navigator, 'standalone', { value: true });
+            const insets = new CSSStyleSheet();
+            insets.replaceSync(
+              `:root{--ats-safe-top:${top}px !important;--ats-safe-bottom:${bottom}px !important}`,
+            );
+            document.adoptedStyleSheets = [insets];
+            if (says === null) return;
+            Object.defineProperty(window, 'innerHeight', { get: () => says });
+            const real = Object.getOwnPropertyDescriptor(Element.prototype, 'clientHeight');
+            Object.defineProperty(Element.prototype, 'clientHeight', {
+              get() {
+                return this === document.documentElement ? says : real?.get?.call(this);
+              },
+            });
+          },
+          [page.clock, home, page.says ?? null] as const,
+        );
+        return context;
+      }
+
+      /** Opens the test creation, full screen, and says where everything is. */
+      async function open(page: { height: number; clock: number; query: string; says?: number }) {
+        const context = await app(page);
         try {
           await context.route('**/api/creations/c1/open', (route) => {
             const body = answers(base)['/api/creations/c1/open'] as { url: string };
             return route.fulfill({ json: { ...body, url: body.url + page.query } });
           });
-          await context.addInitScript(
-            ([top, bottom]) => {
-              if (window.top !== window) return;
-              Object.defineProperty(navigator, 'standalone', { value: true });
-              const insets = new CSSStyleSheet();
-              insets.replaceSync(
-                `:root{--ats-safe-top:${top}px !important;--ats-safe-bottom:${bottom}px !important}`,
-              );
-              document.adoptedStyleSheets = [insets];
-            },
-            [page.clock, home] as const,
-          );
           const tab = await context.newPage();
           await tab.routeWebSocket(/\/(api|rt)\//, () => {});
           await tab.goto(`${base}/space/s1/creations/c1/try/v1`);
@@ -860,15 +877,13 @@ run('touch in a space (phones)', () => {
             .frameLocator('iframe.creation-frame')
             .locator('body')
             .getAttribute('data-viewport');
-          const strip = () =>
-            tab.evaluate(() => getComputedStyle(document.documentElement, '::before').opacity);
-          // It fades: wait for the end of that.
-          await expect.poll(strip, { timeout: FRAMES_MS }).toMatch(/^[01]$/);
           return {
             top: box?.y,
             bottom: (box?.y ?? 0) + (box?.height ?? 0),
             told: JSON.parse(told ?? 'null'),
-            strip: (await strip()) === '1',
+            behind: await tab.evaluate(
+              () => getComputedStyle(document.documentElement).backgroundColor,
+            ),
             menuTop: (await menu.boundingBox())?.y ?? 0,
           };
         } finally {
@@ -877,26 +892,44 @@ run('touch in a space (phones)', () => {
       }
 
       const whole = '?whole-screen';
-      const [asks, short, silent, before] = await Promise.all([
+      const [asks, short, onlyPageShort, silent, before] = await Promise.all([
         open({ height, clock, query: whole }),
         open({ height: height - clock, clock, query: whole }),
-        open({ height, clock, query: '' }),
+        // iOS 27: the page says it's short, and what's fixed to the screen reaches the bottom.
+        open({ height, clock, query: whole, says: height - clock }),
+        open({ height, clock, query: '', says: height - clock }),
         // Added to the home screen while the status bar was solid: the page starts below it.
         open({ height: height - clock, clock: 0, query: whole }),
       ]);
 
-      for (const seen of [asks, short]) {
-        expect(seen).toMatchObject({ top: 0, bottom: height, strip: false });
+      for (const seen of [asks, short, onlyPageShort]) {
+        expect(seen).toMatchObject({ top: 0, bottom: height });
         expect(seen.told).toMatchObject({ height, safeArea: { top: clock, bottom: home } });
         expect(seen.menuTop).toBeGreaterThanOrEqual(clock);
       }
-      // Below the clock, which keeps the app's dark strip.
-      expect(silent).toMatchObject({ top: clock, bottom: height, strip: true });
+      // Below the clock, over the app's night colour.
+      expect(silent).toMatchObject({ top: clock, bottom: height, behind: 'rgb(28, 27, 33)' });
       expect(silent.told).toMatchObject({ height: height - clock, safeArea: { top: 0 } });
       expect(silent.menuTop).toBeGreaterThanOrEqual(clock);
       // As it always was.
       expect(before).toMatchObject({ top: 0, bottom: height - clock });
       expect(before.told).toMatchObject({ height: height - clock, safeArea: { top: 0 } });
+
+      // The app's own pages run up behind the clock in their own colour: iOS blurs what's there.
+      const context = await app({ height, clock });
+      try {
+        const tab = await context.newPage();
+        await tab.routeWebSocket(/\/(api|rt)\//, () => {});
+        await tab.goto(base);
+        const title = tab.locator('h1').first();
+        await title.waitFor();
+        const strip = () =>
+          tab.evaluate(() => getComputedStyle(document.documentElement, '::before').content);
+        expect(await strip()).toBe('none');
+        expect((await title.boundingBox())?.y).toBeGreaterThanOrEqual(clock + 36);
+      } finally {
+        await context.close();
+      }
     });
   }
 });

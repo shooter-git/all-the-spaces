@@ -3,9 +3,8 @@ import { onTurn } from './turns.ts';
 
 /*
  * The edges of the screen in the home-screen app on an iPhone or iPad. There the page runs up
- * behind the clock (the see-through status bar asked for in index.html), so the app draws a dark
- * strip behind it (tokens.css) and a creation that asks to can use the whole screen
- * (CreationHost). Everywhere else nothing here does anything.
+ * behind the clock (the see-through status bar asked for in index.html), and a creation that asks
+ * to can use the whole screen (CreationHost). Everywhere else nothing here does anything.
  *
  * iOS reads the kind of status bar once, when the app is added to the home screen. An app added
  * before it was see-through keeps a solid bar with the page below it: `solidBar`.
@@ -33,20 +32,26 @@ export function isIosApp(): boolean {
 
 let probe: HTMLElement | null = null;
 
+/** An unseen layer as tall as a full-screen one, padded by the screen's insets. */
+function measuringLayer(): HTMLElement {
+  if (!probe?.isConnected) {
+    probe = document.createElement('div');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText =
+      'position:fixed;top:0;bottom:0;left:0;width:0;box-sizing:border-box;visibility:hidden;' +
+      'pointer-events:none;' +
+      'padding:var(--ats-safe-top) var(--ats-safe-right) var(--ats-safe-bottom) var(--ats-safe-left)';
+    document.body.append(probe);
+  }
+  return probe;
+}
+
 /**
  * How far the clock, the notch and the home indicator reach into the page, in CSS pixels.
  * Measured on an element: not every browser gives a custom property holding `env()` as a length.
  */
 export function screenInsets(): Insets {
-  if (!probe?.isConnected) {
-    probe = document.createElement('div');
-    probe.setAttribute('aria-hidden', 'true');
-    probe.style.cssText =
-      'position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
-      'padding:var(--ats-safe-top) var(--ats-safe-right) var(--ats-safe-bottom) var(--ats-safe-left)';
-    document.body.append(probe);
-  }
-  const css = getComputedStyle(probe);
+  const css = getComputedStyle(measuringLayer());
   const px = (value: string) => Number.parseFloat(value) || 0;
   return {
     top: px(css.paddingTop),
@@ -80,27 +85,51 @@ export function missingHeight(page: Size, screen: Size): number {
 /**
  * What a page shorter than the screen means. Behind a see-through status bar it's an iOS fault:
  * the page is laid out as if the bar were above it, which leaves an empty strip at the bottom
- * (`short`, to be filled). With no inset at the top, the bar really is above it.
+ * (`pageShort`, to be filled). With no inset at the top, the bar really is above it.
+ *
+ * A full-screen layer (`position: fixed`) can be short as well, or can reach the bottom by itself
+ * while the page doesn't, as on an iPhone with iOS 27. So it's measured on its own (`short`):
+ * stretched when it needn't be, the bottom of every creation is off the screen.
  */
-export function readEdges(missing: number, insetTop: number) {
-  return { short: insetTop > 0 ? missing : 0, solidBar: missing > 0 && insetTop === 0 };
+export function readEdges(missing: { page: number; layer: number }, insetTop: number) {
+  const behindClock = insetTop > 0;
+  return {
+    short: behindClock ? missing.layer : 0,
+    pageShort: behindClock ? missing.page : 0,
+    solidBar: missing.page > 0 && !behindClock,
+  };
 }
 
-let edges = { short: 0, solidBar: false };
+const WHOLE = { short: 0, pageShort: 0, solidBar: false };
+let edges = WHOLE;
 const listeners = new Set<() => void>();
 
-/** Keeps up with the edges from now on. `--ats-short` stretches full-screen layers (tokens.css). */
+/**
+ * Keeps up with the edges from now on. `--ats-short` stretches full-screen layers, and
+ * `--ats-page-short` the page itself (tokens.css).
+ */
 export function followScreenEdges(): () => void {
   if (!isIosApp()) return () => {};
   const page = document.documentElement;
   page.dataset.iosApp = '';
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const measure = () => {
-    const size = { width: page.clientWidth, height: page.clientHeight };
-    const next = readEdges(missingHeight(size, window.screen), screenInsets().top);
-    if (next.short === edges.short && next.solidBar === edges.solidBar) return;
+    const width = page.clientWidth;
+    const missing = (height: number) => missingHeight({ width, height }, window.screen);
+    const layer = measuringLayer().getBoundingClientRect().height;
+    const next = readEdges(
+      { page: missing(page.clientHeight), layer: missing(layer) },
+      screenInsets().top,
+    );
+    if (
+      next.short === edges.short &&
+      next.pageShort === edges.pageShort &&
+      next.solidBar === edges.solidBar
+    )
+      return;
     edges = next;
     page.style.setProperty('--ats-short', `${next.short}px`);
+    page.style.setProperty('--ats-page-short', `${next.pageShort}px`);
     for (const l of listeners) l();
   };
   // A turn (and starting up) can report the new sizes late.
@@ -125,12 +154,16 @@ export function followScreenEdges(): () => void {
     for (const t of timers) clearTimeout(t);
     delete page.dataset.iosApp;
     page.style.removeProperty('--ats-short');
-    edges = { short: 0, solidBar: false };
+    page.style.removeProperty('--ats-page-short');
+    edges = WHOLE;
   };
 }
 
-/** How tall the page really is: the window's height, and the strip iOS left out of it. */
-export const pageHeight = () => window.innerHeight + edges.short;
+/** How tall the page really is: the window's height, or with the strip iOS left out of it. */
+export const pageHeight = () =>
+  edges.pageShort > 0
+    ? document.documentElement.clientHeight + edges.pageShort
+    : window.innerHeight;
 
 /** This home-screen app was added while the status bar was solid: added again, it wouldn't be. */
 export function useSolidBar(): boolean {
