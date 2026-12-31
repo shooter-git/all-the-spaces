@@ -146,6 +146,13 @@ describe('following the edges', () => {
     expect(changed).toHaveBeenCalledTimes(1);
     seen(); // nothing new
     expect(changed).toHaveBeenCalledTimes(1);
+    // Pulled down past the top: short for as long as it's held, and nothing moves.
+    vi.stubGlobal('scrollY', -30);
+    vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue(
+      new DOMRect(0, 0, 0, 822),
+    );
+    seen();
+    expect(root.style.getPropertyValue('--ats-short')).toBe('0px');
     unhear();
     stop();
   });

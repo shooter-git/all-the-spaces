@@ -122,6 +122,8 @@ export function followScreenEdges(): () => void {
   page.dataset.iosApp = '';
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const measure = () => {
+    // Pulled down past its top, the page and its layers are short only while it's held.
+    if (window.scrollY < 0) return;
     const width = page.clientWidth;
     const missing = (height: number) => missingHeight({ width, height }, window.screen);
     const layer = measuringLayer().getBoundingClientRect().height;
@@ -154,14 +156,19 @@ export function followScreenEdges(): () => void {
   const stop = onTurn(settle);
   // iOS makes a full-screen layer no taller than the document, down to the short page's height: so
   // it grows when a space or a creation opens over a short page, and the window doesn't change.
-  const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-  watch?.observe(measuringLayer());
+  // Its whole box and what's inside the insets, one observer each: either can change alone.
+  const watching = (['border-box', 'content-box'] as const).flatMap((box) => {
+    if (typeof ResizeObserver === 'undefined') return [];
+    const watch = new ResizeObserver(measure);
+    watch.observe(measuringLayer(), { box });
+    return [watch];
+  });
   window.addEventListener('resize', measure);
   window.addEventListener('pageshow', settle);
   settle();
   return () => {
     stop();
-    watch?.disconnect();
+    for (const watch of watching) watch.disconnect();
     window.removeEventListener('resize', measure);
     window.removeEventListener('pageshow', settle);
     for (const t of timers) clearTimeout(t);
