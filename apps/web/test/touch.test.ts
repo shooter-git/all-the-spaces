@@ -869,6 +869,10 @@ run('touch in a space (phones)', () => {
           const tab = await context.newPage();
           await tab.routeWebSocket(/\/(api|rt)\//, () => {});
           await tab.goto(`${base}/space/s1/creations/c1/try/v1`);
+          // It has said hello and is ready: only then is its frame where it stays.
+          await tab
+            .locator('html[data-creation="showing"]')
+            .waitFor({ state: 'attached', timeout: 20_000 });
           await tab.locator('.passage').waitFor({ state: 'detached', timeout: 20_000 });
           const menu = tab.locator('.creation-menu').getByRole('button', { name: /^Menu/ });
           await reachable(menu);
@@ -920,9 +924,14 @@ run('touch in a space (phones)', () => {
       try {
         const tab = await context.newPage();
         await tab.routeWebSocket(/\/(api|rt)\//, () => {});
+        await context.route('**/api/spaces', (route) => {
+          const house = { id: 's1', name: 'The Workshop', spaceType: 'house', groupId: 'g1' };
+          const spaces = [{ ...house, sample: null, status: 'ready', sketch: null }];
+          return route.fulfill({ json: { spaces, samples: [] } });
+        });
         await tab.goto(base);
-        const title = tab.locator('h1').first();
-        await title.waitFor();
+        await tab.getByText('The Workshop').first().waitFor();
+        const title = tab.getByRole('heading', { level: 1, name: 'Home' });
         const strip = () =>
           tab.evaluate(() => getComputedStyle(document.documentElement, '::before').content);
         expect(await strip()).toBe('none');
