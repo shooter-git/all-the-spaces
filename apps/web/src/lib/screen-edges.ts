@@ -102,7 +102,15 @@ export function readEdges(missing: { page: number; layer: number }, insetTop: nu
 
 const WHOLE = { short: 0, pageShort: 0, solidBar: false };
 let edges = WHOLE;
+let insets = '';
 const listeners = new Set<() => void>();
+/** Calls `cb` when the edges of the screen change, however late iOS says so. */
+export function onEdges(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}
 
 /**
  * Keeps up with the edges from now on. `--ats-short` stretches full-screen layers, and
@@ -117,17 +125,17 @@ export function followScreenEdges(): () => void {
     const width = page.clientWidth;
     const missing = (height: number) => missingHeight({ width, height }, window.screen);
     const layer = measuringLayer().getBoundingClientRect().height;
-    const next = readEdges(
-      { page: missing(page.clientHeight), layer: missing(layer) },
-      screenInsets().top,
-    );
+    const reach = screenInsets();
+    const next = readEdges({ page: missing(page.clientHeight), layer: missing(layer) }, reach.top);
     if (
       next.short === edges.short &&
       next.pageShort === edges.pageShort &&
-      next.solidBar === edges.solidBar
+      next.solidBar === edges.solidBar &&
+      insets === JSON.stringify(reach)
     )
       return;
     edges = next;
+    insets = JSON.stringify(reach);
     page.style.setProperty('--ats-short', `${next.short}px`);
     page.style.setProperty('--ats-page-short', `${next.pageShort}px`);
     for (const l of listeners) l();
@@ -144,11 +152,16 @@ export function followScreenEdges(): () => void {
     }
   };
   const stop = onTurn(settle);
+  // iOS makes a full-screen layer no taller than the document, down to the short page's height: so
+  // it grows when a space or a creation opens over a short page, and the window doesn't change.
+  const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+  watch?.observe(measuringLayer());
   window.addEventListener('resize', measure);
   window.addEventListener('pageshow', settle);
   settle();
   return () => {
     stop();
+    watch?.disconnect();
     window.removeEventListener('resize', measure);
     window.removeEventListener('pageshow', settle);
     for (const t of timers) clearTimeout(t);
@@ -156,6 +169,7 @@ export function followScreenEdges(): () => void {
     page.style.removeProperty('--ats-short');
     page.style.removeProperty('--ats-page-short');
     edges = WHOLE;
+    insets = '';
   };
 }
 
@@ -167,11 +181,5 @@ export const pageHeight = () =>
 
 /** This home-screen app was added while the status bar was solid: added again, it wouldn't be. */
 export function useSolidBar(): boolean {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => edges.solidBar,
-  );
+  return useSyncExternalStore(onEdges, () => edges.solidBar);
 }

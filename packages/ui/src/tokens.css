@@ -44,6 +44,8 @@
    */
   --ats-short: 0px;
   --ats-page-short: 0px;
+  /* How much lower a page's title starts, clear of the blur a phone lays over the top (below). */
+  --ats-below-blur: 0px;
 
   /* Light (default): washi paper and sumi ink */
   --ats-bg: #f5f1ee;
@@ -161,6 +163,12 @@ h2 {
     pointer-events: none;
   }
 }
+/* The blur reaches past the clock. Held sideways there's no clock, and no room to spare. */
+@supports (anchor-name: --a) {
+  :root[data-ios-app] {
+    --ats-below-blur: min(var(--ats-space-3), var(--ats-safe-top));
+  }
+}
 
 /* Washi grain: a faint, fixed paper-fibre texture over the whole page. */
 body::before {
@@ -209,20 +217,10 @@ input[type="range"] {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  padding: calc(var(--ats-space-5) + var(--ats-safe-top))
+  padding: calc(var(--ats-space-5) + var(--ats-safe-top) + var(--ats-below-blur))
     calc(var(--ats-space-4) + var(--ats-safe-right))
     calc(var(--ats-space-5) + var(--ats-safe-bottom))
     calc(var(--ats-space-4) + var(--ats-safe-left));
-}
-/* In the home-screen app, a little lower: the phone's blur reaches past the clock, over the title. */
-@supports (anchor-name: --a) {
-  :root[data-ios-app] .ats-screen {
-    padding-top: calc(
-      var(--ats-space-5) +
-      var(--ats-safe-top) +
-      min(var(--ats-space-3), var(--ats-safe-top))
-    );
-  }
 }
 .ats-center {
   flex: 1;

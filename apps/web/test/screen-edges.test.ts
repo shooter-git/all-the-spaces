@@ -4,6 +4,7 @@ import {
   followScreenEdges,
   insetsWithin,
   missingHeight,
+  onEdges,
   pageHeight,
   readEdges,
 } from '../src/lib/screen-edges.ts';
@@ -115,6 +116,38 @@ describe('following the edges', () => {
     expect(pageHeight()).toBe(852);
     stop();
     expect(root.style.getPropertyValue('--ats-page-short')).toBe('');
+  });
+
+  it('follows a layer that grows while the window stays the same (a space opens)', () => {
+    let seen = () => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: () => void) {
+          seen = cb;
+        }
+        observe() {}
+        disconnect() {
+          seen = () => {};
+        }
+      },
+    );
+    phone(793, 59);
+    const changed = vi.fn();
+    const stop = followScreenEdges();
+    const unhear = onEdges(changed);
+    expect(root.style.getPropertyValue('--ats-short')).toBe('59px');
+    vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue(
+      new DOMRect(0, 0, 0, 852),
+    );
+    seen();
+    expect(root.style.getPropertyValue('--ats-short')).toBe('0px');
+    expect(root.style.getPropertyValue('--ats-page-short')).toBe('59px');
+    expect(changed).toHaveBeenCalledTimes(1);
+    seen(); // nothing new
+    expect(changed).toHaveBeenCalledTimes(1);
+    unhear();
+    stop();
   });
 
   it('leaves an app added with a solid status bar as it was', () => {
