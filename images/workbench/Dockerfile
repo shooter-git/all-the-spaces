@@ -5,7 +5,7 @@
 # It contains no AI assistant. Architects install Claude Code or Codex themselves, with the
 # vendor's own installer, into their own volumes (see docs/compliance.md).
 # Same Playwright version as @ats/qa-browser's playwright dependency (the browsers must match).
-FROM mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5 AS base
+FROM mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 AS base
 # Blender (GPL, Ubuntu's own package, run unmodified as a separate program; its source is
 # Ubuntu's blender source package) lets the assistant model, texture and render on the CPU.
 # NumPy is what Blender's glTF exporter needs.
