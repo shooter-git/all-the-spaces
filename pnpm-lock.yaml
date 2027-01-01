@@ -33,8 +33,8 @@ importers:
         specifier: 5.3.0
         version: 5.3.0
       '@fontsource/noto-nastaliq-urdu':
-        specifier: 5.3.0
-        version: 5.3.0
+        specifier: 6.0.0
+        version: 6.0.0
       '@fontsource/noto-serif-hebrew':
         specifier: 5.3.0
         version: 5.3.0
@@ -2038,8 +2038,8 @@ packages:
   '@fontsource/nanum-brush-script@5.3.0':
     resolution: {integrity: sha512-CbQQAKx0oQ7JgBn6YrxZcS/2SJfSTjAM8G/+LXpSyhxZ9l2P1yItpEkPutLNS+EaZU1bpuOPniuQdOv8g/4CNg==}
 
-  '@fontsource/noto-nastaliq-urdu@5.3.0':
-    resolution: {integrity: sha512-rhozTu22mlnDp5R8A4gGeNJvoLroHEV0TytCwly20w1LMA+VXs/MyhORGJu3i3SWZFdyeCFe5EF5xzraq6zd6A==}
+  '@fontsource/noto-nastaliq-urdu@6.0.0':
+    resolution: {integrity: sha512-aono48EtncuTCzbc212VihllNkLP6Vp0SnqJVtWG0JFL7OOaNs7BUdcMxzOvL109F/j8cxqiNMEykOCiv8prmA==}
 
   '@fontsource/noto-serif-hebrew@5.3.0':
     resolution: {integrity: sha512-UbTqdsCCQRYAxQ1ZNjWTcL+tbqYvCG0nhCSD0Y2CmWEfl32e71/DAlRw9IvhjEdCJnKJm0t9AOfiNiut1mHKeA==}
@@ -3844,8 +3844,8 @@ packages:
     resolution: {integrity: sha512-ag87y7cJJ9/3+GxFr8Oy4O5faDsGRGnBGsJj/YjOSsSx/5eadKLYTMPlzuR6obgoCDDm0abAAZitXXQkMOPSpA==}
     engines: {node: '>= 20'}
 
-  iconv-lite@0.7.3:
-    resolution: {integrity: sha512-IKXpvIzjnC9XTAUbVBcMfGS0EPaIXtW6v+zr+RRp+hqULEpo0owZax6wyRwPOJbWbzjYspQwusTsfVr0ifh4uQ==}
+  iconv-lite@0.7.4:
+    resolution: {integrity: sha512-JIWRI772uq3lLY2dGXobofJrNapseScFiTWtnDpC4PP+QnoFjP6AFx0xgTofV5NWnK8U3ZxapTj7HV6jOumurA==}
     engines: {node: '>=0.10.0'}
 
   idb@7.1.1:
@@ -4459,8 +4459,8 @@ packages:
     resolution: {integrity: sha512-BbubeCEyTuQjVMakvJQ/Sxbc93F2pwmbsxONT/ZRrwU7Ua38d8unYTwXpTVLAKJ4BDuH9IGztCjQcd/N/39Dvg==}
     engines: {node: '>=16.0.0'}
 
-  qs@6.17.1:
-    resolution: {integrity: sha512-jd3COkaKVgGUW+ZHyEHCG9bH7RoaaiWuMgzsIBjUMVjLAaWGWpoUAVwljVvBHxRu/2qEHnadLGZrkutYUBPQJA==}
+  qs@6.17.2:
+    resolution: {integrity: sha512-bvpC1/FAyCs9N4zOou5SfKHfyzEnDadNuspMmBKFU7enxU6Mx2DMtDhXavBs2G3SC1SpyDhJkOk5InIIMMEksw==}
     engines: {node: '>=0.6'}
 
   quick-format-unescaped@4.0.4:
@@ -6670,7 +6670,7 @@ snapshots:
 
   '@fontsource/nanum-brush-script@5.3.0': {}
 
-  '@fontsource/noto-nastaliq-urdu@5.3.0': {}
+  '@fontsource/noto-nastaliq-urdu@6.0.0': {}
 
   '@fontsource/noto-serif-hebrew@5.3.0': {}
 
@@ -7637,9 +7637,9 @@ snapshots:
       content-type: 2.1.0
       debug: 4.4.3
       http-errors: 2.0.1
-      iconv-lite: 0.7.3
+      iconv-lite: 0.7.4
       on-finished: 2.4.2
-      qs: 6.17.1
+      qs: 6.17.2
       raw-body: 3.0.2
       type-is: 2.1.0
     transitivePeerDependencies:
@@ -8090,7 +8090,7 @@ snapshots:
       once: 1.4.0
       parseurl: 1.3.3
       proxy-addr: 2.0.8
-      qs: 6.17.1
+      qs: 6.17.2
       range-parser: 1.3.0
       router: 2.3.0
       send: 1.2.1
@@ -8332,7 +8332,7 @@ snapshots:
       - kerberos
       - supports-color
 
-  iconv-lite@0.7.3:
+  iconv-lite@0.7.4:
     dependencies:
       safer-buffer: 2.1.2
 
@@ -8900,7 +8900,7 @@ snapshots:
 
   pvutils@1.2.0: {}
 
-  qs@6.17.1:
+  qs@6.17.2:
     dependencies:
       es-define-property: 1.0.1
       side-channel: 1.1.1
@@ -8913,7 +8913,7 @@ snapshots:
     dependencies:
       bytes: 3.1.2
       http-errors: 2.0.1
-      iconv-lite: 0.7.3
+      iconv-lite: 0.7.4
       unpipe: 1.0.0
 
   rc9@3.1.0:
