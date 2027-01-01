@@ -15,14 +15,14 @@
     "@allthespaces/bridge-protocol": "workspace:*",
     "@allthespaces/portal": "workspace:*",
     "@ats/space-format": "workspace:*",
-    "three": "0.187.0",
-    "three-mesh-bvh": "0.10.0"
+    "three": "0.188.0",
+    "three-mesh-bvh": "0.10.1"
   },
   "devDependencies": {
     "@ats/space-builder": "workspace:*",
     "@gltf-transform/core": "4.5.1",
-    "@types/node": "^24.19.4",
-    "@types/three": "0.187.0",
+    "@types/node": "^24.19.5",
+    "@types/three": "0.188.0",
     "vitest": "5.1.2"
   }
 }
