@@ -53,7 +53,7 @@ services:
   livekit:
     # Comes back by itself when Docker restarts (an update, say).
     restart: unless-stopped
-    image: livekit/livekit-server:v1.13.11@sha256:25cd902de7cacbd5f1f779f6a6ac1eae20ba8f56b0935934ce6b0ab80d1e3d20
+    image: livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
     environment:
       LIVEKIT_CONFIG: |
         port: 7880
@@ -74,7 +74,7 @@ services:
   mailpit:
     # Comes back by itself when Docker restarts (an update, say).
     restart: unless-stopped
-    image: axllent/mailpit:v1.33@sha256:aef2aacc11f075ec0fb6874275ee4a421e688e11a96ebb296134d1735c7761ce
+    image: axllent/mailpit:v1.34@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     ports:
       - "127.0.0.1:${ATS_PORT_MAIL_SMTP}:1025"
       - "127.0.0.1:${ATS_PORT_MAIL_UI}:8025"
